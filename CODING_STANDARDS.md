@@ -85,6 +85,33 @@ memory / your notes app), not in this repo.
 - **Commit messages / PR titles**: imperative, present tense, no trailing
   period — `"Add GRPO ablation notebook"`, not `"Added..."` or `"adds..."`.
 
+## Testing standards
+
+`src/` code gets real tests, written and run the way a developer would —
+`qwen-docker` is expected to write `tests/` alongside any module it adds
+and run them with `uv run pytest` before opening the PR, same as it runs
+notebooks. But tests must stay cheap and self-contained:
+
+- **Never download real datasets, models, or external files inside a
+  test.** No test may make a network call, hit an API, or pull anything
+  from the internet or a paper corpus. If code under test needs data,
+  the test supplies a small synthetic/fixture version of it (a few rows,
+  a tiny in-memory array, a fixture file checked into `tests/fixtures/`
+  in the low KB range) — never the real, full-size thing.
+- Mock or stub anything that would otherwise be slow or costly: model
+  inference, embedding calls, GPU work, remote services. Tests verify
+  logic (parsing, transforms, edge cases, correctness of a computation),
+  not that a real model/download pipeline works end-to-end — that's what
+  the notebook is for, run once by hand, not on every test run.
+- A test suite should run in seconds, not minutes. If a test needs more
+  than a couple seconds or any real data to prove a function works, that's
+  a sign that either the function needs mocking/fixture data, or the check
+  belongs in the notebook's own assertions instead of `tests/`.
+- It's fine — expected, even — for a notebook to do the expensive real
+  work (real corpus queries, real model calls) since that's a one-time,
+  human-reviewed run. Keep that expense out of `pytest`, which the worker
+  and any future CI will re-run repeatedly.
+
 ## Code style
 
 - Format with `ruff format`; lint with `ruff check` (both run via
@@ -120,11 +147,13 @@ proxyapproximation/
 
 Every task-generated PR should, before being opened:
 1. Pass `uv run ruff check .` and `uv run ruff format --check .` cleanly.
-2. If it adds/changes a notebook, have been executed end-to-end with
+2. Pass `uv run pytest` cleanly — with no network calls or real data
+   downloads inside any test (see Testing standards above).
+3. If it adds/changes a notebook, have been executed end-to-end with
    `uv run jupyter execute --inplace <notebook>.ipynb` and committed with
    outputs attached — opening the file must show the real result immediately,
    no re-run required.
-3. Name the notebook `<task-id>-<topic-slug>.ipynb` so it traces back to the
+4. Name the notebook `<task-id>-<topic-slug>.ipynb` so it traces back to the
    Kanban task that requested it.
-4. Have a PR description stating what was replicated/tested and the result,
+5. Have a PR description stating what was replicated/tested and the result,
    not just "added notebook."
