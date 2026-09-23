@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# uv / venv
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data & artifacts (see CODING_STANDARDS.md — never commit datasets/checkpoints)
+data/*
+!data/.gitkeep
+
+# OS
+.DS_Store
