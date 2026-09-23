@@ -38,17 +38,25 @@ memory / your notes app), not in this repo.
   produces a **Jupyter notebook** (`.ipynb`), not a bare `.py` script left to
   print output to a terminal. The notebook itself is the evidence of what
   was run and what it produced.
-- Every notebook must:
-  - Run top-to-bottom without manual intervention (`uv run jupyter execute
-    notebook.ipynb` should succeed clean, in CI or by hand, before the PR is
-    opened).
-  - Start with a short markdown cell: what this notebook does, what it
-    replicates/tests, and any inputs it expects.
-  - Keep cell outputs **committed** (don't strip outputs) so the notebook is
-    self-contained evidence, not just code — a reviewer should be able to
-    read the notebook and see the result without re-running it.
-  - Avoid hidden state: no cell that only works if run out of order. If a
-    notebook depends on a specific run order, that's a bug in the notebook.
+- A notebook is not done when the code is written — it's done when someone
+  can open the file and immediately see the real result, with zero setup
+  beyond `uv sync`. Concretely, before a task/PR is considered complete:
+  - Run it for real: `uv run jupyter execute --inplace <notebook>.ipynb`
+    must complete with no errors, using the actual environment from
+    `uv sync` — not a mocked/stubbed run, not "should work."
+  - Save it with outputs attached (the `--inplace` execution embeds them in
+    the `.ipynb` JSON) and commit that version. Never commit a notebook with
+    empty/stripped output cells — that defeats the entire point: "open the
+    notebook, see the result," not "open the notebook, run it yourself, hope
+    it reproduces."
+  - Start with a short markdown cell: what this notebook does, which Kanban
+    task it fulfills, and any inputs it expects.
+  - Avoid hidden state: no cell that only works if run out of order — a
+    fresh top-to-bottom `jupyter execute` run must reproduce the same
+    result. If a notebook depends on a specific run order, that's a bug.
+  - The final 1-2 cells should surface the headline result plainly (a
+    printed number/table, or a rendered plot) — don't bury the answer
+    inside a cell that also does five other things.
 - Supporting code that a notebook needs and that's genuinely reusable
   (helpers, parsing, plotting) belongs in a small importable module under
   `src/`, imported into the notebook — don't paste large reusable functions
@@ -61,9 +69,14 @@ memory / your notes app), not in this repo.
   — matches standard Python module-naming, so imports stay clean.
   Never use spaces, capital letters, or dates-as-names (`test1.ipynb`,
   `Untitled.ipynb`, `new_notebook_v2.ipynb` are all rejected in review)
-- **Notebooks**: name the file after what it does, not who made it or when:
-  `<topic-or-paper-slug>.ipynb` (e.g. `grpo-kl-penalty-ablation.ipynb`), placed
-  under `notebooks/<topic-slug>/`.
+- **Notebooks**: every notebook that fulfills a Kanban task is named with
+  that task's id as a prefix, followed by a short topic slug:
+  `<task-id>-<topic-slug>.ipynb` (e.g. `t_336d3f16-grpo-kl-penalty-ablation.ipynb`),
+  placed under `notebooks/<task-id>-<topic-slug>/`. The task id makes it
+  trivial to trace a notebook back to the request that produced it —
+  never drop it, even if the topic name feels sufficient on its own.
+  A notebook created outside of any Kanban task (rare — most notebook work
+  should be task-driven) uses just `<topic-slug>.ipynb`.
 - **Branches** (created automatically by Kanban tasks): the existing
   `wt/<task-id>` / `<board>/<task-id>-<slug>` pattern is fine as-is; don't
   rename branches mid-task.
@@ -97,8 +110,8 @@ proxyapproximation/
 ├── src/
 │   └── proxyapproximation/ # reusable importable code (helpers used by notebooks)
 ├── notebooks/
-│   └── <topic-slug>/
-│       └── <topic-slug>.ipynb
+│   └── <task-id>-<topic-slug>/
+│       └── <task-id>-<topic-slug>.ipynb
 ├── tests/                  # pytest tests for anything in src/
 └── data/                   # git-ignored; local datasets/artifacts only
 ```
@@ -108,6 +121,10 @@ proxyapproximation/
 Every task-generated PR should, before being opened:
 1. Pass `uv run ruff check .` and `uv run ruff format --check .` cleanly.
 2. If it adds/changes a notebook, have been executed end-to-end with
-   `uv run jupyter execute <notebook>.ipynb` and committed with outputs.
-3. Have a PR description stating what was replicated/tested and the result,
+   `uv run jupyter execute --inplace <notebook>.ipynb` and committed with
+   outputs attached — opening the file must show the real result immediately,
+   no re-run required.
+3. Name the notebook `<task-id>-<topic-slug>.ipynb` so it traces back to the
+   Kanban task that requested it.
+4. Have a PR description stating what was replicated/tested and the result,
    not just "added notebook."
