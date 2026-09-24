@@ -7,7 +7,12 @@ authors = [
     { name = "Hermes Agent", email = "hermes@local.dev" }
 ]
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "jupyter>=1.1.1",
+    "matplotlib>=3.11.2",
+    "pandas>=3.0.6",
+    "scikit-learn>=1.9.1",
+]
 
 [project.scripts]
 proxyapproximation = "proxyapproximation:main"
