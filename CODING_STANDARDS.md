@@ -32,51 +32,53 @@ memory / your notes app), not in this repo.
   version specifically; otherwise use whatever `.python-version` at the repo
   root already specifies.
 
-## Notebooks are the default deliverable for experiments
+## Python scripts are the default deliverable for experiments
 
 - Any task that replicates a test, runs an experiment, or explores a result
-  produces a **Jupyter notebook** (`.ipynb`), not a bare `.py` script left to
-  print output to a terminal. The notebook itself is the evidence of what
-  was run and what it produced.
-- A notebook is not done when the code is written — it's done when someone
-  can open the file and immediately see the real result, with zero setup
-  beyond `uv sync`. Concretely, before a task/PR is considered complete:
-  - Run it for real: `uv run jupyter execute --inplace <notebook>.ipynb`
+  produces a plain **Python script** (`.py`) under `scripts/`, not a Jupyter
+  notebook. Scripts avoid notebook JSON/metadata formatting issues and are
+  trivial to diff, lint, and re-run. The script's printed output (and any
+  saved plot file) is the evidence of what was run and what it produced.
+- A script is not done when the code is written — it's done when someone
+  can run it and immediately see the real result, with zero setup beyond
+  `uv sync`. Concretely, before a task/PR is considered complete:
+  - Run it for real: `uv run python scripts/<task-id>-<topic-slug>.py`
     must complete with no errors, using the actual environment from
     `uv sync` — not a mocked/stubbed run, not "should work."
-  - Save it with outputs attached (the `--inplace` execution embeds them in
-    the `.ipynb` JSON) and commit that version. Never commit a notebook with
-    empty/stripped output cells — that defeats the entire point: "open the
-    notebook, see the result," not "open the notebook, run it yourself, hope
-    it reproduces."
-  - Start with a short markdown cell: what this notebook does, which Kanban
-    task it fulfills, and any inputs it expects.
-  - Avoid hidden state: no cell that only works if run out of order — a
-    fresh top-to-bottom `jupyter execute` run must reproduce the same
-    result. If a notebook depends on a specific run order, that's a bug.
-  - The final 1-2 cells should surface the headline result plainly (a
-    printed number/table, or a rendered plot) — don't bury the answer
-    inside a cell that also does five other things.
-- Supporting code that a notebook needs and that's genuinely reusable
+  - Capture its console output into a sibling `<task-id>-<topic-slug>.out.txt`
+    (or similarly named) file and commit it alongside the script, so the
+    result is visible without re-running. Any plot must be saved to a file
+    (e.g. `.png`) under the same directory and committed too — never rely on
+    an interactive `plt.show()`.
+  - Start with a module docstring: what this script does, which Kanban task
+    it fulfills, and any inputs it expects.
+  - Structure the script as a clear top-to-bottom sequence of steps (load
+    data → fit/run → report/plot) inside a `main()` guarded by
+    `if __name__ == "__main__":` — avoid hidden state or an order-dependent
+    global scope.
+  - The final lines of output should surface the headline result plainly (a
+    printed number/table) — don't bury the answer inside unrelated logging.
+- Supporting code that a script needs and that's genuinely reusable
   (helpers, parsing, plotting) belongs in a small importable module under
-  `src/`, imported into the notebook — don't paste large reusable functions
-  directly into notebook cells.
+  `src/`, imported into the script — don't paste large reusable functions
+  directly into the script file.
 
 ## Naming conventions
 
-- **Files/dirs**: `lower-kebab-case` for notebook and experiment directories
-  (`notebooks/rlhf-scaling-replication/`), `snake_case.py` for Python modules
-  — matches standard Python module-naming, so imports stay clean.
-  Never use spaces, capital letters, or dates-as-names (`test1.ipynb`,
-  `Untitled.ipynb`, `new_notebook_v2.ipynb` are all rejected in review)
-- **Notebooks**: every notebook that fulfills a Kanban task is named with
-  that task's id as a prefix, followed by a short topic slug:
-  `<task-id>-<topic-slug>.ipynb` (e.g. `t_336d3f16-grpo-kl-penalty-ablation.ipynb`),
-  placed under `notebooks/<task-id>-<topic-slug>/`. The task id makes it
-  trivial to trace a notebook back to the request that produced it —
-  never drop it, even if the topic name feels sufficient on its own.
-  A notebook created outside of any Kanban task (rare — most notebook work
-  should be task-driven) uses just `<topic-slug>.ipynb`.
+- **Files/dirs**: `snake_case.py` for Python modules and scripts — matches
+  standard Python module-naming, so imports stay clean.
+  Never use spaces, capital letters, or dates-as-names (`test1.py`,
+  `script_v2.py`, `new_experiment_final.py` are all rejected in review).
+- **Scripts**: every script that fulfills a Kanban task is named with that
+  task's id as a prefix, followed by a short topic slug:
+  `<task-id>-<topic-slug>.py` (e.g. `t_336d3f16-grpo-kl-penalty-ablation.py`),
+  placed directly under `scripts/`. Its committed output file follows the
+  same stem, e.g. `<task-id>-<topic-slug>.out.txt` (and
+  `<task-id>-<topic-slug>.png` for any plot). The task id makes it trivial
+  to trace a script back to the request that produced it — never drop it,
+  even if the topic name feels sufficient on its own.
+  A script created outside of any Kanban task (rare — most experiment work
+  should be task-driven) uses just `<topic-slug>.py`.
 - **Branches** (created automatically by Kanban tasks): the existing
   `wt/<task-id>` / `<board>/<task-id>-<slug>` pattern is fine as-is; don't
   rename branches mid-task.
@@ -117,16 +119,14 @@ notebooks. But tests must stay cheap and self-contained:
 - Format with `ruff format`; lint with `ruff check` (both run via
   `uv run ruff format .` / `uv run ruff check .`). Fix lint errors before
   opening a PR — don't leave a red `ruff check` for review.
-- Type hints on public function signatures in `src/` modules; not required
-  inside notebook cells.
+- Type hints on public function signatures in `src/` modules and `scripts/`.
 - No bare `except:` — catch specific exceptions, or `except Exception as e:`
   with a comment on why it's broad.
-- Keep notebook cells short and single-purpose: one logical step per cell
-  (load data → one cell, run experiment → one cell, plot result → one cell),
-  not one giant cell doing everything.
+- Keep scripts organized as short, single-purpose functions (load data,
+  run experiment, plot result), not one giant function doing everything.
 - Don't commit large data files or model checkpoints directly. Put them
   under a `data/` or `artifacts/` directory that's git-ignored, and note in
-  the notebook's intro cell where the data came from / how to regenerate it.
+  the script's docstring where the data came from / how to regenerate it.
 
 ## Repo layout
 
@@ -135,10 +135,11 @@ proxyapproximation/
 ├── pyproject.toml          # uv-managed project + dependency manifest
 ├── uv.lock                 # committed lock file
 ├── src/
-│   └── proxyapproximation/ # reusable importable code (helpers used by notebooks)
-├── notebooks/
-│   └── <task-id>-<topic-slug>/
-│       └── <task-id>-<topic-slug>.ipynb
+│   └── proxyapproximation/ # reusable importable code (helpers used by scripts)
+├── scripts/
+│   ├── <task-id>-<topic-slug>.py         # the experiment/replication script
+│   ├── <task-id>-<topic-slug>.out.txt    # committed console output
+│   └── <task-id>-<topic-slug>.png        # committed plot, if any
 ├── tests/                  # pytest tests for anything in src/
 └── data/                   # git-ignored; local datasets/artifacts only
 ```
@@ -149,11 +150,11 @@ Every task-generated PR should, before being opened:
 1. Pass `uv run ruff check .` and `uv run ruff format --check .` cleanly.
 2. Pass `uv run pytest` cleanly — with no network calls or real data
    downloads inside any test (see Testing standards above).
-3. If it adds/changes a notebook, have been executed end-to-end with
-   `uv run jupyter execute --inplace <notebook>.ipynb` and committed with
-   outputs attached — opening the file must show the real result immediately,
-   no re-run required.
-4. Name the notebook `<task-id>-<topic-slug>.ipynb` so it traces back to the
+3. If it adds/changes a script, have been executed end-to-end with
+   `uv run python scripts/<task-id>-<topic-slug>.py` and its console
+   output (and any plot) committed alongside it — running the script
+   yourself must not be required to see the result.
+4. Name the script `<task-id>-<topic-slug>.py` so it traces back to the
    Kanban task that requested it.
 5. Have a PR description stating what was replicated/tested and the result,
-   not just "added notebook."
+   not just "added script."
