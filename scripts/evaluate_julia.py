@@ -21,6 +21,7 @@ from typing import Any
 import pyarrow.parquet as pq
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
+from paretoscan.benchmark_cost import run_cost_block
 from paretoscan.experiment_runs import (
     finalize_run,
     prepare_run_directory,
@@ -29,8 +30,10 @@ from paretoscan.experiment_runs import (
     write_run_manifest,
 )
 from paretoscan.julia_filter import MODEL_ID, REVISION, sem_filter
+from paretoscan.strategy_registry import get_strategy
 
 STRATEGY = "julia-1"
+STRATEGY_DEF = get_strategy(STRATEGY)
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 DEFAULT_PROXY_PARQUET = DATA_DIR / "proxy_benchmark/amazon_polarity/data.parquet"
@@ -239,9 +242,11 @@ def main() -> None:
         zero_division=0,
     )
     matrix = confusion_matrix(truth, predictions, labels=[0, 1]).tolist()
+    taxonomy = STRATEGY_DEF.taxonomy_payload(model_id=MODEL_ID, model_revision=REVISION)
     metrics = {
         "model": MODEL_ID,
         "model_revision": REVISION,
+        "model_taxonomy": taxonomy,
         "dataset_metadata": metadata,
         "data_source": data_source,
         "split": "test",
@@ -260,12 +265,19 @@ def main() -> None:
         "confusion_matrix_axes": "rows=actual, columns=predicted",
         "total_seconds_including_model_load": elapsed,
         "reviews_per_second_including_model_load": len(truth) / elapsed,
+        "cost": run_cost_block(
+            wall_seconds=elapsed,
+            sample_size=len(truth),
+            api_input_tokens=0,
+        ),
     }
     (output / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
     finalize_run(
         output,
         total_seconds_including_model_load=elapsed,
         reviews_per_second_including_model_load=len(truth) / elapsed if elapsed else 0,
+        cost=metrics["cost"],
+        model_taxonomy=taxonomy,
     )
     index_path = refresh_strategy_index(STRATEGY)
     print(
@@ -280,6 +292,7 @@ def main() -> None:
     )
     print(f"Accuracy: {metrics['accuracy']:.4f}")
     print(f"Confusion matrix (actual rows / predicted columns; bad, good): {matrix}")
+    print(f"Cost (USD): {metrics['cost']}")
     print(f"Elapsed including model load: {elapsed:.2f}s")
     print(f"Saved predictions and metrics: {output}")
     print(f"Run id: {run_id}  (index: {index_path})", flush=True)

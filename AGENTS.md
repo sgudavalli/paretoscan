@@ -8,7 +8,7 @@ Read this file first in a new session to understand **why this repo exists** and
 
 **Primary activity here:** **run controlled experiments and record results.** Scripts under `scripts/` execute benchmarks; artifacts land under git-ignored `data/benchmark_runs/` (`run.json`, `metrics.json`, optional `predictions.csv`, strategy-level `index.json`, repo-wide `catalog.json`). See [experiments/README.md](./experiments/README.md). Prose for the paper—abstract, positioning, venue notes—lives under **`abstract/`**; agents should help refine that text, not treat it as executable research code.
 
-**Do not confuse:** `data/` = datasets, model weights, and **measured runs**; `abstract/` = **writing**; `src/` + `scripts/` = **how we produce runs**.
+**Do not confuse:** `data/` = datasets, model weights, and **measured runs**; `abstract/` = **writing**; `src/` + `scripts/` = **how we produce runs**. Operational steps: [experiments/RUNBOOK.md](./experiments/RUNBOOK.md).
 
 ## Stated goal
 
@@ -57,12 +57,12 @@ Keep **workload, predicate definition, and labels** fixed across strategies so t
 | Experiment registry | `data/benchmark_runs/` — per-strategy `runs/<run_id>/`; `catalog.json`; [experiments/README.md](./experiments/README.md) |
 | Julia UDF + Python API | `src/paretoscan/julia_filter.py` — `sem_filter` |
 | Few-shot variant | `src/paretoscan/julia_few_shot.py` |
-| Run layout helpers | `src/paretoscan/experiment_runs.py` |
+| Run layout + strategy taxonomy | `src/paretoscan/experiment_runs.py`, `src/paretoscan/strategy_registry.py` — **`model_taxonomy`** (System One vs decision model) on each run |
 | Proxy-benchmark datasets | `data/proxy_benchmark/` via `scripts/download_proxy_benchmark_datasets.py` |
-| Julia accuracy eval | `scripts/evaluate_julia.py`, `scripts/compare_julia.py`, `scripts/list_experiment_runs.py` |
+| Julia / TypeSafe / CLM eval | `scripts/evaluate_julia.py`, `scripts/evaluate_typesafe.py`, `scripts/evaluate_clm.py`, `scripts/compare_julia.py`, `scripts/list_experiment_runs.py` |
 | Paper prose & venues | **`abstract/`** — contributor abstract, venue fit (`abstract/astar-venues-semantic-queries.md`); help edit, don’t run as code |
 
-**Not built yet:** multi-engine adapters, proxy/cascade **strategies** in code, cloud **dollar** accounting on real bills, TypeSafe AI (or other) strategy runners beside Julia-1.
+**Not built yet:** multi-engine adapters, proxy/cascade **strategies** in code, cloud **dollar** accounting on real bills.
 
 ## Suggested evolution (architecture)
 
@@ -70,7 +70,7 @@ When adding features, prefer:
 
 - `src/paretoscan/strategies/` — shared predicate runner: inputs batch → labels + stats.
 - `scripts/benchmark_<engine>.py` — same query templates; engine-specific UDF registration; **always** write into `data/benchmark_runs/<strategy>/runs/<run_id>/` and refresh indexes.
-- `data/benchmark_runs/` — canonical experiment record (see `experiments/README.md`); strategies include `julia-1` today, **`typesafe-ai`** (or others) next.
+- `data/benchmark_runs/` — canonical experiment record (see `experiments/README.md`); strategies include **`julia-1`**, **`typesafe-ai`**, and **`contrastive-lm`**.
 
 Next practical milestones: **ClickHouse UDF parity** for `sem_filter`, **minimal proxy cascade on SQLite**, then cloud engines with identical workloads—each new strategy is a new folder under `benchmark_runs/`, same artifact shape, comparable rows in `catalog.json`.
 

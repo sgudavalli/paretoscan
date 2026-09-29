@@ -17,7 +17,15 @@ data/benchmark_runs/
         run.json               # metadata, status, prompt, seeds, artifact list
         metrics.json
         predictions.csv          # optional (--no-predictions for huge runs)
-  typesafe-ai/                 # same shape when you add the next backend
+  typesafe-ai/                 # Jev API via evaluate_typesafe.py
+    index.json
+    runs/
+      ...
+  contrastive-lm/              # local clm-serve via evaluate_clm.py
+    index.json
+    runs/
+      ...
+  proxy-lr/                    # embedding + logistic regression (evaluate_proxy_lr.py)
     index.json
     runs/
       ...
@@ -57,6 +65,9 @@ uv run python scripts/list_experiment_runs.py --export-csv default
 
 # 6) Plot
 uv run python scripts/plot_julia_experiments.py --strategy julia-1
+```
+
+**Step-by-step guide:** [RUNBOOK.md](./RUNBOOK.md) (setup, eval, clean, pytest).
 
 ## Clean and re-run
 
@@ -74,7 +85,6 @@ uv run python scripts/clean_experiment_runs.py --yes --all
 
 `clean_experiment_runs.py` only removes **`data/benchmark_runs/`** (and legacy
 `data/julia_evaluations/` if present). It does **not** delete datasets or Julia weights.
-```
 
 ## `run.json` lifecycle
 
@@ -86,10 +96,33 @@ uv run python scripts/clean_experiment_runs.py --yes --all
 
 ## Adding TypeSafe AI
 
-1. Pick strategy key: `typesafe-ai`
-2. Write the same three artifacts under `data/benchmark_runs/typesafe-ai/runs/<run_id>/`
-3. Call `refresh_strategy_index("typesafe-ai")` at end of your script
-4. Runs appear automatically in `catalog.json` and `reports/catalog.csv`
+Implemented: `scripts/evaluate_typesafe.py`, `src/paretoscan/typesafe_filter.py`, strategy key **`typesafe-ai`**. Set **`TYPESAFE_API_KEY`** in `.env`. Same artifacts under `data/benchmark_runs/typesafe-ai/runs/<run_id>/`; `refresh_strategy_index("typesafe-ai")` runs at end of the eval script.
+
+## Contrastive-LM (local clm-serve)
+
+Implemented: `scripts/evaluate_clm.py`, `src/paretoscan/clm_filter.py`, strategy key **`contrastive-lm`**. Requires **embed server + clm-serve** running (see `experiments/RUNBOOK.md`). One-time: `uv run --with contrastive-lm clm-download`. Eval: `uv run --with contrastive-lm python scripts/evaluate_clm.py`.
+
+## Proxy LR (embedding + logistic regression)
+
+Implemented: `scripts/train_proxy_lr.py`, `scripts/evaluate_proxy_lr.py`, `src/paretoscan/proxy_lr_filter.py`, strategy **`proxy-lr`**. Train a classifier under `data/proxy_models/` then eval into `data/benchmark_runs/proxy-lr/runs/`.
+
+## Strategy registry (model family)
+
+Each benchmark **strategy** (folder under `data/benchmark_runs/`) is registered in **`src/paretoscan/strategy_registry.py`** with:
+
+| Field | Example (julia-1) | Example (typesafe-ai) |
+|-------|-------------------|------------------------|
+| `model_family` | `decision_model` | `system_one` |
+| `product` | Julia-1 | Jev |
+| `vendor` | SupersonicLabs | TypeSafe AI |
+
+Every run stores the same block as **`model_taxonomy`** in **`run.json`** and **`metrics.json`**. The catalog CSV adds `model_family`, `model_product`, `model_vendor`.
+
+**Adding another System One or decision model:**
+
+1. Add a `StrategyDefinition` row in `strategy_registry.py` (new `key` = folder name).
+2. Add eval script + filter module; call `get_strategy(key)` when writing manifests/metrics.
+3. Backfill older runs: `uv run python scripts/backfill_model_taxonomy.py`, then `list_experiment_runs.py --refresh-all`.
 
 ## Committed vs local
 

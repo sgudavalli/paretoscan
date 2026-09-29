@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from paretoscan.strategy_registry import get_strategy
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BENCHMARK_RUNS_ROOT = REPO_ROOT / "data" / "benchmark_runs"
 RUNS_SUBDIR = "runs"
@@ -94,9 +96,13 @@ def macro_f1_from_metrics(metrics: dict[str, Any]) -> float | None:
 def metrics_summary_row(
     metrics: dict[str, Any], manifest: dict[str, Any]
 ) -> dict[str, Any]:
+    from paretoscan.benchmark_cost import cost_summary_from_metrics
+
+    cost = cost_summary_from_metrics(metrics)
+    base: dict[str, Any]
     if "julia_zero_shot" in metrics:
         zero = metrics["julia_zero_shot"]
-        return {
+        base = {
             "sample_size": manifest.get("sample_size"),
             "seed": manifest.get("seed"),
             "accuracy": zero.get("accuracy"),
@@ -104,14 +110,22 @@ def metrics_summary_row(
             "total_seconds": manifest.get("total_seconds"),
             "status": manifest.get("status"),
         }
-    return {
-        "sample_size": metrics.get("sample_size"),
-        "seed": metrics.get("seed"),
-        "accuracy": metrics.get("accuracy"),
-        "macro_f1": macro_f1_from_metrics(metrics),
-        "total_seconds": metrics.get("total_seconds_including_model_load"),
-        "status": manifest.get("status"),
-    }
+    else:
+        base = {
+            "sample_size": metrics.get("sample_size"),
+            "seed": metrics.get("seed"),
+            "accuracy": metrics.get("accuracy"),
+            "macro_f1": macro_f1_from_metrics(metrics),
+            "total_seconds": metrics.get("total_seconds_including_model_load"),
+            "status": manifest.get("status"),
+        }
+    base.update(cost)
+    taxonomy = manifest.get("model_taxonomy") or metrics.get("model_taxonomy") or {}
+    if taxonomy:
+        base["model_family"] = taxonomy.get("family")
+        base["model_product"] = taxonomy.get("product")
+        base["model_vendor"] = taxonomy.get("vendor")
+    return base
 
 
 def _base_manifest(
@@ -165,6 +179,8 @@ def write_run_manifest(
     criteria: dict[str, str],
     input_format: str,
     save_predictions: bool = True,
+    integration: str = "python_sem_filter",
+    engine: str = "local_cpu",
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     artifacts = {"metrics": "metrics.json"}
@@ -184,7 +200,12 @@ def write_run_manifest(
         input_format=input_format,
         artifacts=artifacts,
     )
-    manifest["integration"] = "python_sem_filter"
+    manifest["engine"] = engine
+    manifest["integration"] = integration
+    manifest["model_taxonomy"] = get_strategy(strategy).taxonomy_payload(
+        model_id=model_id,
+        model_revision=model_revision,
+    )
     manifest["prompt"] = {"instructions": instructions, "criteria": criteria}
     if spec.tag:
         manifest["tag"] = spec.tag
@@ -389,6 +410,9 @@ def export_catalog_csv(path: Path) -> Path:
     fieldnames = [
         "strategy",
         "run_id",
+        "model_family",
+        "model_product",
+        "model_vendor",
         "dataset_slug",
         "variant",
         "tag",
@@ -398,6 +422,11 @@ def export_catalog_csv(path: Path) -> Path:
         "accuracy",
         "macro_f1",
         "total_seconds",
+        "api_cost_usd",
+        "compute_cost_usd",
+        "total_cost_usd",
+        "api_cost_usd_per_row",
+        "total_cost_usd_per_row",
         "path",
     ]
     with path.open("w", newline="", encoding="utf-8") as handle:

@@ -3,8 +3,7 @@
 Research/experimentation project managed with [uv](https://docs.astral.sh/uv/).
 
 See [CODING_STANDARDS.md](./CODING_STANDARDS.md) for how work here is
-organized: notebook conventions, naming, code style, and dependency
-management rules. Read it before adding a notebook or module.
+organized. **How to run benchmarks and pytest:** [experiments/RUNBOOK.md](./experiments/RUNBOOK.md).
 
 ## Quick start
 

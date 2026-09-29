@@ -97,9 +97,12 @@ def _print_row(row: dict, *, include_strategy: bool = False) -> None:
     acc_s = f"{acc:.4f}" if acc is not None else "n/a"
     f1_s = f"{f1:.4f}" if f1 is not None else "n/a"
     prefix = f"[{row.get('strategy')}] " if include_strategy else ""
+    family = row.get("model_family") or "?"
+    product = row.get("model_product") or "?"
     status = row.get("status") or "?"
     print(
-        f"  {prefix}{row.get('run_id')}: status={status} n={row.get('sample_size')} "
+        f"  {prefix}{row.get('run_id')}: status={status} "
+        f"family={family} product={product} n={row.get('sample_size')} "
         f"seed={row.get('seed')} acc={acc_s} macro_f1={f1_s}",
         flush=True,
     )
