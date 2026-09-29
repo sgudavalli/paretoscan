@@ -22,15 +22,31 @@ import pyarrow.parquet as pq
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
 from paretoscan.benchmark_cost import run_cost_block
+from paretoscan.benchmark_workloads import (
+    classification_metrics,
+    iter_evaluation_rows,
+    metrics_prompt_block,
+    parquet_row_count,
+    selected_row_ids,
+    workload_for_parquet,
+    workload_for_slug,
+)
 from paretoscan.experiment_runs import (
     finalize_run,
     patch_run_manifest,
     prepare_run_directory,
     refresh_strategy_index,
     spec_from_eval_args,
+    spec_from_parquet_path,
     write_run_manifest,
 )
-from paretoscan.proxy_lr_filter import REVISION, manifest, predict_labels, set_model_dir
+from paretoscan.proxy_lr_filter import (
+    REVISION,
+    default_model_dir,
+    manifest,
+    predict_labels,
+    set_model_dir,
+)
 from paretoscan.strategy_registry import get_strategy
 
 STRATEGY = "proxy-lr"
@@ -111,6 +127,9 @@ def main() -> None:
         parser.error("--samples must be nonnegative")
     if args.model_dir is not None:
         set_model_dir(args.model_dir.resolve())
+    elif args.db is None:
+        slug = spec_from_parquet_path(args.parquet.resolve())
+        set_model_dir(default_model_dir(dataset_slug=slug))
     try:
         meta = manifest()
     except FileNotFoundError as exc:
@@ -127,7 +146,8 @@ def main() -> None:
     if parquet_path is not None:
         if not parquet_path.is_file():
             parser.error(f"Parquet not found: {parquet_path}")
-        row_count = _parquet_row_count(parquet_path)
+        workload = workload_for_parquet(parquet_path)
+        row_count = parquet_row_count(parquet_path)
         manifest_path = parquet_path.parent / "manifest.json"
         metadata: Any = None
         if manifest_path.is_file():
@@ -135,6 +155,7 @@ def main() -> None:
         data_source = str(parquet_path)
     else:
         assert db_path is not None
+        workload = workload_for_slug("amazon_polarity")
         with sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True) as connection:
             row_count = connection.execute(
                 "SELECT COUNT(*) FROM reviews WHERE split = 'test'"
@@ -144,8 +165,17 @@ def main() -> None:
 
     if row_count == 0 or (args.samples and args.samples > row_count):
         parser.error(f"Requested {args.samples} samples; data contains {row_count} test rows")
-    ids = list(range(row_count))
-    selected = sorted(random.Random(args.seed).sample(ids, args.samples)) if args.samples else ids
+    if parquet_path is not None:
+        selected = selected_row_ids(
+            row_count=row_count, sample_size=args.samples, seed=args.seed
+        )
+    else:
+        ids = list(range(row_count))
+        selected = (
+            sorted(random.Random(args.seed).sample(ids, args.samples))
+            if args.samples
+            else ids
+        )
 
     spec = spec_from_eval_args(
         parquet_path=parquet_path,
@@ -168,9 +198,9 @@ def main() -> None:
         model_revision=REVISION,
         data_source=Path(data_source),
         split="test",
-        instructions=INSTRUCTIONS,
-        criteria=CRITERIA,
-        input_format="title + newline + review_body",
+        instructions=workload.instructions,
+        criteria=workload.criteria,
+        input_format=workload.input_format,
         save_predictions=not args.no_predictions,
         integration="proxy_lr_sem_filter",
         engine="local_cpu_embeddings",
@@ -184,7 +214,7 @@ def main() -> None:
     truth, predictions = [], []
     started = time.perf_counter()
     batch_size = 64
-    row_buffer: list[tuple[int, int, str, str, str]] = []
+    row_buffer: list[tuple[int, int, str]] = []
     prediction_file = None if args.no_predictions else (output / "predictions.csv")
     csv_context = (
         open(prediction_file, "w", newline="") if prediction_file else nullcontext()
@@ -194,14 +224,12 @@ def main() -> None:
         nonlocal row_buffer
         if not row_buffer:
             return
-        texts = [state for *_, state in row_buffer]
+        texts = [state for _, _, state in row_buffer]
         batch_started = time.perf_counter()
         labels_out = predict_labels(texts, batch_size=batch_size)
         per_row = (time.perf_counter() - batch_started) / len(row_buffer)
-        for (row_id, label, _title, _review, _state), prediction in zip(
-            row_buffer, labels_out, strict=True
-        ):
-            predicted_label = {"bad": 0, "good": 1}[prediction]
+        for (row_id, label, _), prediction in zip(row_buffer, labels_out, strict=True):
+            predicted_label = workload.label_id_for_prediction(prediction)
             truth.append(label)
             predictions.append(predicted_label)
             if csv_writer:
@@ -235,31 +263,27 @@ def main() -> None:
                 ]
             )
         total = len(selected)
-        for index, (row_id, label, title, review) in enumerate(
-            _iter_evaluation_rows(
-                use_parquet=parquet_path,
+
+        def _rows() -> Any:
+            if parquet_path is not None:
+                yield from iter_evaluation_rows(workload, parquet_path, selected)
+                return
+            for row_id, label, title, review in _iter_evaluation_rows(
+                use_parquet=None,
                 db_path=db_path,
                 selected=selected,
-            ),
-            1,
-        ):
-            state = f"{title}\n{review}"
-            row_buffer.append((row_id, label, title, review, state))
+            ):
+                yield row_id, label, f"{title}\n{review}"
+
+        for index, (row_id, label, state) in enumerate(_rows(), 1):
+            row_buffer.append((row_id, label, state))
             if len(row_buffer) >= batch_size:
                 flush_batch(writer, file)
             if index % 25 == 0 or index == total:
                 print(f"Evaluated {index}/{total} reviews", flush=True)
         flush_batch(writer, file)
     elapsed = time.perf_counter() - started
-    report = classification_report(
-        truth,
-        predictions,
-        labels=[0, 1],
-        target_names=["bad", "good"],
-        output_dict=True,
-        zero_division=0,
-    )
-    matrix = confusion_matrix(truth, predictions, labels=[0, 1]).tolist()
+    scored = classification_metrics(workload, truth, predictions)
     taxonomy = STRATEGY_DEF.taxonomy_payload(model_id=model_id, model_revision=REVISION)
     metrics = {
         "model": model_id,
@@ -272,16 +296,8 @@ def main() -> None:
         "sample_size": len(truth),
         "seed": args.seed,
         "sampling": "uniform without replacement; 0 samples means full split",
-        "input": "title + newline + customer_review",
-        "instructions": INSTRUCTIONS,
-        "criteria": CRITERIA,
-        "positive_class": "good (1)",
-        "zero_division": 0,
-        "accuracy": accuracy_score(truth, predictions),
-        "classification_report": report,
-        "confusion_matrix": matrix,
-        "confusion_matrix_order": ["bad", "good"],
-        "confusion_matrix_axes": "rows=actual, columns=predicted",
+        **metrics_prompt_block(workload),
+        **scored,
         "total_seconds_including_model_load": elapsed,
         "reviews_per_second_including_model_load": len(truth) / elapsed if elapsed else 0,
         "cost": run_cost_block(
@@ -299,18 +315,18 @@ def main() -> None:
         model_taxonomy=taxonomy,
     )
     index_path = refresh_strategy_index(STRATEGY)
+    labels = list(range(workload.num_classes))
     print(
         classification_report(
             truth,
             predictions,
-            labels=[0, 1],
-            target_names=["bad", "good"],
+            labels=labels,
+            target_names=list(workload.class_names),
             digits=4,
             zero_division=0,
         )
     )
     print(f"Accuracy: {metrics['accuracy']:.4f}")
-    print(f"Confusion matrix (actual rows / predicted columns; bad, good): {matrix}")
     print(f"Cost (USD): {metrics['cost']}")
     print(f"Elapsed including model load: {elapsed:.2f}s")
     print(f"Saved predictions and metrics: {output}")

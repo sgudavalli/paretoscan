@@ -4,7 +4,7 @@ Holds out the same test rows used by evaluate_proxy_lr.py (--eval-samples / --ev
 
 Run:
   uv run python scripts/train_proxy_lr.py
-  uv run python scripts/train_proxy_lr.py --embed-model sentence-transformers/all-MiniLM-L6-v2 \\
+  uv run python scripts/train_proxy_lr.py --parquet data/proxy_benchmark/banking77/data.parquet \\
     --train-samples 10000 --train-seed 123
 """
 
@@ -21,7 +21,9 @@ import pyarrow.parquet as pq
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report
 
+from paretoscan.benchmark_workloads import fetch_parquet_rows, workload_for_parquet
 from paretoscan.eval_sampling import train_row_ids_excluding_eval
+from paretoscan.experiment_runs import spec_from_parquet_path
 from paretoscan.proxy_embeddings import DEFAULT_EMBED_MODEL, embed_texts
 from paretoscan.proxy_lr_filter import default_model_dir
 
@@ -29,27 +31,14 @@ DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 DEFAULT_PARQUET = DATA_DIR / "proxy_benchmark/amazon_polarity/data.parquet"
 
 
-def _fetch_rows(path: Path, row_ids: list[int]) -> list[tuple[int, int, str]]:
-    need = set(row_ids)
-    found: dict[int, tuple[int, str]] = {}
-    offset = 0
-    for batch in pq.ParquetFile(path).iter_batches(
-        batch_size=10_000,
-        columns=["label", "title", "content"],
-    ):
-        for index in range(batch.num_rows):
-            row_id = offset + index
-            if row_id in need:
-                record = batch.slice(index, 1).to_pylist()[0]
-                text = f"{record['title']}\n{record['content']}"
-                found[row_id] = (int(record["label"]), text)
-        offset += batch.num_rows
-        if len(found) == len(need):
-            break
-    missing = need - found.keys()
-    if missing:
-        raise RuntimeError(f"Missing row ids: {sorted(missing)[:5]}")
-    return [(row_id, found[row_id][0], found[row_id][1]) for row_id in row_ids]
+def _fetch_rows(
+    workload: Any, path: Path, row_ids: list[int]
+) -> list[tuple[int, int, str]]:
+    rows = fetch_parquet_rows(workload, path, row_ids)
+    return [
+        (row_id, workload.label_id(rows[row_id]), workload.state_text(rows[row_id]))
+        for row_id in row_ids
+    ]
 
 
 def main() -> None:
@@ -72,6 +61,8 @@ def main() -> None:
     if not parquet.is_file():
         parser.error(f"Parquet not found: {parquet}")
 
+    workload = workload_for_parquet(parquet)
+    dataset_slug = spec_from_parquet_path(parquet)
     row_count = pq.ParquetFile(parquet).metadata.num_rows
     train_ids, eval_ids = train_row_ids_excluding_eval(
         row_count=row_count,
@@ -81,7 +72,7 @@ def main() -> None:
         eval_seed=args.eval_seed,
     )
     print(f"Training rows: {len(train_ids)}  (held-out eval pool: {len(eval_ids)} ids)", flush=True)
-    rows = _fetch_rows(parquet, train_ids)
+    rows = _fetch_rows(workload, parquet, train_ids)
     texts = [text for _, _, text in rows]
     labels = [label for _, label, _ in rows]
 
@@ -92,16 +83,18 @@ def main() -> None:
     train_acc = accuracy_score(labels, clf.predict(features))
     print(f"Train accuracy (same rows): {train_acc:.4f}", flush=True)
 
-    out_dir = default_model_dir(args.embed_model)
+    out_dir = default_model_dir(args.embed_model, dataset_slug=dataset_slug)
     if out_dir.exists() and any(out_dir.iterdir()) and not args.overwrite:
         parser.error(f"{out_dir} exists; pass --overwrite")
     out_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump(clf, out_dir / "classifier.joblib")
+    class_names = list(workload.class_names)
     manifest: dict[str, Any] = {
         "embed_model": args.embed_model,
         "classifier": "sklearn.linear_model.LogisticRegression",
-        "label_names": ["bad", "good"],
-        "label_encoding": {"bad": 0, "good": 1},
+        "class_names": class_names,
+        "label_names": class_names,
+        "dataset_slug": dataset_slug,
         "parquet_source": str(parquet),
         "train_samples": len(train_ids),
         "train_seed": args.train_seed,
@@ -109,11 +102,19 @@ def main() -> None:
         "eval_holdout_seed": args.eval_seed,
         "trained_at": datetime.now(UTC).isoformat(),
         "train_accuracy_in_sample": train_acc,
-        "input_format": "title + newline + content",
+        "input_format": workload.input_format,
+        "instructions": workload.instructions,
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Saved classifier: {out_dir}", flush=True)
-    print(classification_report(labels, clf.predict(features), target_names=["bad", "good"]))
+    print(
+        classification_report(
+            labels,
+            clf.predict(features),
+            target_names=class_names if len(class_names) <= 20 else None,
+            zero_division=0,
+        )
+    )
 
 
 if __name__ == "__main__":

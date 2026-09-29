@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from threading import RLock
 from typing import Any
 
-from paretoscan.julia_filter import _criteria
+from paretoscan.criteria import parse_criteria as _parse_criteria
 from paretoscan.proxy_benchmark_datasets import load_repo_dotenv
 
 DEFAULT_BASE = "http://127.0.0.1:1234/v1"
@@ -20,6 +20,7 @@ DEFAULT_MODEL = "qwen/qwen3-8b"
 MODEL_ID = DEFAULT_MODEL
 REVISION = "chat_zero_shot"
 _LOCK = RLock()
+_ALIASES = {"positive": "good", "negative": "bad", "pos": "good", "neg": "bad"}
 _LABEL_RE = re.compile(r"\b(good|bad)\b", re.IGNORECASE)
 
 
@@ -32,6 +33,16 @@ class UsageTotals:
 
 
 _usage = UsageTotals()
+_invalid_label_fallbacks = 0
+
+
+def invalid_label_fallbacks() -> int:
+    return _invalid_label_fallbacks
+
+
+def reset_invalid_label_fallbacks() -> None:
+    global _invalid_label_fallbacks
+    _invalid_label_fallbacks = 0
 
 
 def usage_totals() -> UsageTotals:
@@ -46,6 +57,7 @@ def usage_totals() -> UsageTotals:
 def reset_usage() -> None:
     global _usage
     _usage = UsageTotals()
+    reset_invalid_label_fallbacks()
 
 
 def _config() -> tuple[str, str, float, int, bool]:
@@ -122,35 +134,158 @@ def server_healthy() -> bool:
 
 
 def _parse_label_from_message(message: dict[str, Any], allowed: set[str]) -> str:
+    allowed_lower = {label.lower(): label for label in allowed}
     parts = [message.get("content") or "", message.get("reasoning_content") or ""]
     for part in parts:
         if not part:
             continue
-        text = part.strip().lower().strip(".!,;:")
-        if text in allowed:
-            return text
+        text = part.strip().strip(".!,;:")
+        key = text.lower()
+        if key in allowed_lower:
+            return allowed_lower[key]
+        if key in _ALIASES and _ALIASES[key] in allowed:
+            return _ALIASES[key]
     combined = " ".join(p for p in parts if p)
-    matches = list(_LABEL_RE.finditer(combined))
-    if matches:
-        label = matches[-1].group(1).lower()
-        if label in allowed:
-            return label
-    raise ValueError(f"Model did not return good/bad in message: {message!r}")
+    if allowed == {"bad", "good"}:
+        matches = list(_LABEL_RE.finditer(combined))
+        if matches:
+            label = matches[-1].group(1).lower()
+            if label in allowed:
+                return label
+    else:
+        hits = [
+            allowed_lower[token.lower()]
+            for token in re.findall(r"[A-Za-z0-9_]+", combined)
+            if token.lower() in allowed_lower
+        ]
+        if hits:
+            return hits[-1]
+        lowered = combined.lower()
+        for label in sorted(allowed, key=len, reverse=True):
+            if label.lower() in lowered:
+                return label
+    raise ValueError(f"Model did not return an allowed label in message: {message!r}")
+
+
+def _is_binary_sentiment(allowed: set[str]) -> bool:
+    return allowed == {"bad", "good"}
+
+
+def _effective_max_tokens(max_tokens: int, allowed: set[str]) -> int:
+    if _is_binary_sentiment(allowed):
+        return max_tokens
+    return max(max_tokens, 48)
 
 
 def _build_messages(state: str, instructions: str, options: dict[str, str]) -> list[dict[str, str]]:
-    criteria_lines = ", ".join(f"{k} ({v})" for k, v in options.items())
+    allowed = set(options.keys())
+    if _is_binary_sentiment(allowed):
+        criteria_lines = ", ".join(f"{k} ({v})" for k, v in options.items())
+        system = (
+            "You classify customer reviews for a SQL semantic filter. "
+            "Output exactly one token: good or bad. No other words (not mixed, neutral, or positive)."
+        )
+        user = (
+            f"{instructions.strip()}\n\n"
+            f"Review:\n{state}\n\n"
+            f"Allowed labels: {criteria_lines}\n"
+            "Answer:"
+        )
+        return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    label_list = ", ".join(sorted(options.keys()))
     system = (
-        "You classify text for a database semantic filter. "
-        "Respond with exactly one word, either good or bad, with no other text."
+        "You classify text for a SQL semantic filter. "
+        "Reply with exactly one allowed label token and nothing else."
     )
     user = (
         f"{instructions.strip()}\n\n"
-        f"Review:\n{state}\n\n"
-        f"Allowed labels: {criteria_lines}\n"
-        "Answer:"
+        f"Text:\n{state}\n\n"
+        f"Allowed labels ({len(options)}): {label_list}\n"
+        "Answer with one label exactly as written above:"
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+def _retry_messages(state: str, allowed: set[str]) -> list[dict[str, str]]:
+    if _is_binary_sentiment(allowed):
+        return [
+            {
+                "role": "system",
+                "content": "Answer with exactly one word: good or bad. No other answer is valid.",
+            },
+            {
+                "role": "user",
+                "content": f"Classify this review as good or bad (not mixed):\n{state}\n\nLabel:",
+            },
+        ]
+    sample = next(iter(sorted(allowed)))
+    return [
+        {
+            "role": "user",
+            "content": (
+                f"Pick exactly one allowed intent label for this banking query.\n\n"
+                f"{state}\n\n"
+                f"Example label format: {sample}\n"
+                "One label:"
+            ),
+        },
+    ]
+
+
+def _force_messages(state: str, allowed: set[str]) -> list[dict[str, str]]:
+    if _is_binary_sentiment(allowed):
+        return [
+            {
+                "role": "user",
+                "content": (
+                    "Pick exactly one: good or bad. No mixed/neutral/other.\n\n"
+                    f"{state}\n\n"
+                    "One word answer:"
+                ),
+            },
+        ]
+    first = sorted(allowed)[0]
+    return [
+        {
+            "role": "user",
+            "content": (
+                "Reply with one intent label only.\n\n"
+                f"{state}\n\n"
+                f"If unsure, reply: {first}"
+            ),
+        },
+    ]
+
+
+def _call_and_parse(
+    *,
+    model: str,
+    messages: list[dict[str, str]],
+    max_tokens: int,
+    disable_thinking: bool,
+    timeout: float,
+    allowed: set[str],
+) -> str:
+    payload = _post_chat(
+        _chat_request_body(
+            model=model,
+            messages=messages,
+            max_tokens=max_tokens,
+            disable_thinking=disable_thinking,
+        ),
+        timeout=timeout,
+    )
+    if payload.get("error"):
+        err = payload["error"]
+        raise RuntimeError(err.get("message") or str(err))
+    message = (payload.get("choices") or [{}])[0].get("message") or {}
+    usage = payload.get("usage") or {}
+    _usage.api_requests += 1
+    _usage.input_tokens += int(usage.get("prompt_tokens") or 0)
+    _usage.output_tokens += int(usage.get("completion_tokens") or 0)
+    if payload.get("model"):
+        _usage.last_model = str(payload["model"])
+    return _parse_label_from_message(message, allowed)
 
 
 def sem_filter(
@@ -165,30 +300,29 @@ def sem_filter(
         raise TypeError("state must be text or None.")
     if not isinstance(instructions, str) or not instructions.strip():
         raise ValueError("instructions must be nonempty text.")
-    options = _criteria(criteria)
+    options = _parse_criteria(criteria, max_labels=100)
     allowed = set(options.keys())
-    if allowed != {"bad", "good"}:
-        raise ValueError("LM Studio benchmark expects criteria labels bad and good.")
     _, model, timeout, max_tokens, disable_thinking = _config()
+    tokens = _effective_max_tokens(max_tokens, allowed)
+    fallback = "bad" if _is_binary_sentiment(allowed) else sorted(allowed)[0]
     with _LOCK:
-        payload = _post_chat(
-            _chat_request_body(
-                model=model,
-                messages=_build_messages(state, instructions, options),
-                max_tokens=max_tokens,
-                disable_thinking=disable_thinking,
-            ),
-            timeout=timeout,
+        message_sets = (
+            _build_messages(state, instructions, options),
+            _retry_messages(state, allowed),
+            _force_messages(state, allowed),
         )
-        if payload.get("error"):
-            err = payload["error"]
-            raise RuntimeError(err.get("message") or str(err))
-        choice = (payload.get("choices") or [{}])[0]
-        message = choice.get("message") or {}
-        label = _parse_label_from_message(message, allowed)
-        usage = payload.get("usage") or {}
-        _usage.api_requests += 1
-        _usage.input_tokens += int(usage.get("prompt_tokens") or 0)
-        _usage.output_tokens += int(usage.get("completion_tokens") or 0)
-        _usage.last_model = str(payload.get("model") or model)
-        return label
+        for msgs in message_sets:
+            try:
+                return _call_and_parse(
+                    model=model,
+                    messages=msgs,
+                    max_tokens=tokens,
+                    disable_thinking=disable_thinking,
+                    timeout=timeout,
+                    allowed=allowed,
+                )
+            except ValueError:
+                continue
+        global _invalid_label_fallbacks
+        _invalid_label_fallbacks += 1
+        return fallback

@@ -63,8 +63,8 @@ def _criteria(value: Mapping[str, str] | Sequence[str] | str) -> dict[str, str]:
             raise ValueError("Criteria labels must be unique.")
     else:
         raise ValueError("Criteria must be a mapping, a list of labels, or their JSON encoding.")
-    if not 2 <= len(options) <= 20:
-        raise ValueError("Choice requires 2 to 20 criteria.")
+    if not 2 <= len(options) <= 100:
+        raise ValueError("Choice requires 2 to 100 criteria.")
     if not all(
         isinstance(label, str)
         and label.strip()

@@ -202,12 +202,11 @@ def download_emotion(out_dir: Path) -> dict[str, Any]:
 
 
 def download_banking77(out_dir: Path) -> dict[str, Any]:
-    dataset = concatenate_datasets(
-        [
-            load_dataset("gtfintechlab/banking77", split="train"),
-            load_dataset("gtfintechlab/banking77", split="test"),
-        ]
-    )
+    train = load_dataset("gtfintechlab/banking77", split="train")
+    dataset = concatenate_datasets([train, load_dataset("gtfintechlab/banking77", split="test")])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    names = list(train.features["label"].names)
+    (out_dir / "labels.json").write_text(json.dumps(names, indent=2) + "\n", encoding="utf-8")
     return _save_hf_dataset(dataset, out_dir)
 
 

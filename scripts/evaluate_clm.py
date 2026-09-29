@@ -25,6 +25,13 @@ from typing import Any
 import pyarrow.parquet as pq
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
+from paretoscan.benchmark_workloads import (
+    parquet_row_count,
+    selected_row_ids,
+    workload_for_parquet,
+    workload_for_slug,
+)
+from paretoscan.eval_runner import base_metrics_payload, run_labeled_eval_loop
 from paretoscan.benchmark_cost import run_cost_block
 from paretoscan.clm_filter import (
     MODEL_ID,
@@ -158,7 +165,8 @@ def main() -> None:
                 "Run: uv run python scripts/download_proxy_benchmark_datasets.py "
                 "--only amazon_polarity"
             )
-        row_count = _parquet_row_count(parquet_path)
+        workload = workload_for_parquet(parquet_path)
+        row_count = parquet_row_count(parquet_path)
         manifest = parquet_path.parent / "manifest.json"
         metadata: Any = (
             json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else None
@@ -166,6 +174,7 @@ def main() -> None:
         data_source = str(parquet_path)
     else:
         assert db_path is not None
+        workload = workload_for_slug("amazon_polarity")
         with sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True) as connection:
             row_count = connection.execute(
                 "SELECT COUNT(*) FROM reviews WHERE split = 'test'"
@@ -175,8 +184,17 @@ def main() -> None:
 
     if row_count == 0 or (args.samples and args.samples > row_count):
         parser.error(f"Requested {args.samples} samples; data contains {row_count} test rows")
-    ids = list(range(row_count))
-    selected = sorted(random.Random(args.seed).sample(ids, args.samples)) if args.samples else ids
+    if parquet_path is not None:
+        selected = selected_row_ids(
+            row_count=row_count, sample_size=args.samples, seed=args.seed
+        )
+    else:
+        ids = list(range(row_count))
+        selected = (
+            sorted(random.Random(args.seed).sample(ids, args.samples))
+            if args.samples
+            else ids
+        )
 
     spec = spec_from_eval_args(
         parquet_path=parquet_path,
@@ -200,9 +218,9 @@ def main() -> None:
         model_revision=REVISION,
         data_source=Path(data_source),
         split="test",
-        instructions=INSTRUCTIONS,
-        criteria=CRITERIA,
-        input_format="title + newline + review_body",
+        instructions=workload.instructions,
+        criteria=workload.criteria,
+        input_format=workload.input_format,
         save_predictions=not args.no_predictions,
         integration="clm_system_one",
         engine="local_clm_serve",
@@ -213,106 +231,100 @@ def main() -> None:
         clm_emb_url=os.environ.get("CLM_EMB_URL"),
         clm_emb_model=os.environ.get("CLM_EMB_MODEL"),
     )
-    truth, predictions = [], []
-    started = time.perf_counter()
-    prediction_file = None if args.no_predictions else (output / "predictions.csv")
-    csv_context = (
-        open(prediction_file, "w", newline="") if prediction_file else nullcontext()
-    )
-    with csv_context as file:
-        writer = csv.writer(file) if file else None
-        if writer:
-            writer.writerow(
-                [
-                    "split",
-                    "row_id",
-                    "true_label",
-                    "predicted_label",
-                    "prediction",
-                    "correct",
-                    "seconds",
-                ]
-            )
-        for index, (row_id, label, title, review) in enumerate(
-            _iter_evaluation_rows(
-                use_parquet=parquet_path,
-                db_path=db_path,
-                selected=selected,
-            ),
-            1,
-        ):
-            row_started = time.perf_counter()
-            prediction = sem_filter(f"{title}\n{review}", INSTRUCTIONS, CRITERIA)
-            predicted_label = {"bad": 0, "good": 1}[prediction]
-            truth.append(label)
-            predictions.append(predicted_label)
+    if parquet_path is not None:
+        truth, predictions, elapsed = run_labeled_eval_loop(
+            workload=workload,
+            parquet_path=parquet_path,
+            selected=selected,
+            predict=lambda state: sem_filter(state, workload.instructions, workload.criteria),
+            output_dir=output,
+            save_predictions=not args.no_predictions,
+        )
+    else:
+        truth, predictions = [], []
+        started = time.perf_counter()
+        prediction_file = None if args.no_predictions else (output / "predictions.csv")
+        csv_context = (
+            open(prediction_file, "w", newline="") if prediction_file else nullcontext()
+        )
+        with csv_context as file:
+            writer = csv.writer(file) if file else None
             if writer:
                 writer.writerow(
                     [
-                        "test",
-                        row_id,
-                        label,
-                        predicted_label,
-                        prediction,
-                        label == predicted_label,
-                        time.perf_counter() - row_started,
+                        "split",
+                        "row_id",
+                        "true_label",
+                        "predicted_label",
+                        "prediction",
+                        "correct",
+                        "seconds",
                     ]
                 )
-                file.flush()
-            if index % 25 == 0 or index == len(selected):
-                print(f"Evaluated {index}/{len(selected)} reviews", flush=True)
-    elapsed = time.perf_counter() - started
+            for index, (row_id, label, title, review) in enumerate(
+                _iter_evaluation_rows(
+                    use_parquet=None,
+                    db_path=db_path,
+                    selected=selected,
+                ),
+                1,
+            ):
+                row_started = time.perf_counter()
+                prediction = sem_filter(
+                    f"{title}\n{review}", workload.instructions, workload.criteria
+                )
+                predicted_label = workload.label_id_for_prediction(prediction)
+                truth.append(label)
+                predictions.append(predicted_label)
+                if writer:
+                    writer.writerow(
+                        [
+                            "test",
+                            row_id,
+                            label,
+                            predicted_label,
+                            prediction,
+                            label == predicted_label,
+                            time.perf_counter() - row_started,
+                        ]
+                    )
+                    file.flush()
+                if index % 25 == 0 or index == len(selected):
+                    print(f"Evaluated {index}/{len(selected)} reviews", flush=True)
+        elapsed = time.perf_counter() - started
     totals = usage_totals()
-    report = classification_report(
-        truth,
-        predictions,
-        labels=[0, 1],
-        target_names=["bad", "good"],
-        output_dict=True,
-        zero_division=0,
-    )
-    matrix = confusion_matrix(truth, predictions, labels=[0, 1]).tolist()
-    taxonomy = STRATEGY_DEF.taxonomy_payload(
-        model_id=MODEL_ID,
-        model_revision=REVISION,
-        resolved_model=totals.last_model,
-    )
     clm_usage = {
         "billing_units": totals.billing_units,
         "input_tokens": totals.input_tokens,
         "output_tokens": totals.output_tokens,
         "api_requests": totals.api_requests,
     }
-    metrics = {
-        "model": MODEL_ID,
-        "model_revision": REVISION,
-        "resolved_model": totals.last_model,
-        "model_taxonomy": taxonomy,
-        "dataset_metadata": metadata,
-        "data_source": data_source,
-        "split": "test",
-        "sample_size": len(truth),
-        "seed": args.seed,
-        "sampling": "uniform without replacement; 0 samples means full split",
-        "input": "title + newline + customer_review",
-        "instructions": INSTRUCTIONS,
-        "criteria": CRITERIA,
-        "positive_class": "good (1)",
-        "zero_division": 0,
-        "accuracy": accuracy_score(truth, predictions),
-        "classification_report": report,
-        "confusion_matrix": matrix,
-        "confusion_matrix_order": ["bad", "good"],
-        "confusion_matrix_axes": "rows=actual, columns=predicted",
-        "clm_usage": clm_usage,
-        "cost": run_cost_block(
-            wall_seconds=elapsed,
-            sample_size=len(truth),
-            api_input_tokens=0,
-        ),
-        "total_seconds_including_model_load": elapsed,
-        "reviews_per_second_including_model_load": len(truth) / elapsed if elapsed else 0,
-    }
+    metrics = base_metrics_payload(
+        workload=workload,
+        truth=truth,
+        predictions=predictions,
+        elapsed=elapsed,
+        seed=args.seed,
+        metadata=metadata,
+        data_source=data_source,
+        extra={
+            "model": MODEL_ID,
+            "model_revision": REVISION,
+            "resolved_model": totals.last_model,
+            "clm_usage": clm_usage,
+            "cost": run_cost_block(
+                wall_seconds=elapsed,
+                sample_size=len(truth),
+                api_input_tokens=0,
+            ),
+        },
+    )
+    taxonomy = STRATEGY_DEF.taxonomy_payload(
+        model_id=MODEL_ID,
+        model_revision=REVISION,
+        resolved_model=totals.last_model,
+    )
+    metrics["model_taxonomy"] = taxonomy
     (output / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
     finalize_run(
         output,
@@ -324,18 +336,18 @@ def main() -> None:
         model_taxonomy=taxonomy,
     )
     index_path = refresh_strategy_index(STRATEGY)
+    labels = list(range(workload.num_classes))
     print(
         classification_report(
             truth,
             predictions,
-            labels=[0, 1],
-            target_names=["bad", "good"],
+            labels=labels,
+            target_names=list(workload.class_names),
             digits=4,
             zero_division=0,
         )
     )
     print(f"Accuracy: {metrics['accuracy']:.4f}")
-    print(f"Confusion matrix (actual rows / predicted columns; bad, good): {matrix}")
     print(f"CLM usage: {clm_usage}")
     print(f"Cost (USD): {metrics['cost']}")
     print(f"Elapsed: {elapsed:.2f}s")

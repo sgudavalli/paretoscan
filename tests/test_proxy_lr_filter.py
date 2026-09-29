@@ -14,7 +14,7 @@ def fake_bundle(tmp_path):
     directory.mkdir()
     clf = Mock()
     clf.predict.return_value = np.array([1])
-    meta = {"embed_model": "test/embed"}
+    meta = {"embed_model": "test/embed", "class_names": ["bad", "good"]}
     with patch.object(proxy_lr_filter, "model_dir", return_value=directory):
         with patch.object(proxy_lr_filter, "_bundle", return_value=(clf, meta)):
             with patch(
