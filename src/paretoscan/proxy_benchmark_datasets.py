@@ -1,0 +1,347 @@
+"""Download helpers for SIGMOD-style AI.IF classification benchmarks (Chung et al.).
+
+Sources are public Hugging Face datasets or Kaggle API zip downloads (no Kaggle CLI
+required for the mirrors we use). Artifacts land under ``data/proxy_benchmark/<slug>/``.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+import urllib.request
+import zipfile
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+from datasets import Dataset, concatenate_datasets, load_dataset
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = REPO_ROOT / "data" / "proxy_benchmark"
+
+KAGGLE_DATASET_URL = "https://www.kaggle.com/api/v1/datasets/download/{ref}"
+
+_dotenv_loaded = False
+
+
+def load_repo_dotenv() -> None:
+    """Load ``.env`` from the repo root into ``os.environ`` (existing vars win)."""
+    global _dotenv_loaded
+    if _dotenv_loaded:
+        return
+    _dotenv_loaded = True
+    env_path = REPO_ROOT / ".env"
+    if not env_path.is_file():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, _, value = stripped.partition("=")
+        key = key.strip()
+        if not key or key in os.environ:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        os.environ[key] = value
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetSpec:
+    slug: str
+    title: str
+    paper_rows: int | None
+    source: str
+    download: Callable[[Path], dict[str, Any]]
+
+
+def _write_parquet(rows: Iterable[dict[str, Any]], path: Path) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table = pa.Table.from_pylist(list(rows))
+    pq.write_table(table, path)
+    return table.num_rows
+
+
+def _save_hf_dataset(
+    dataset: Dataset,
+    out_dir: Path,
+    *,
+    filename: str = "data.parquet",
+) -> dict[str, Any]:
+    path = out_dir / filename
+    dataset.to_parquet(path)
+    return {"path": str(path), "rows": dataset.num_rows}
+
+
+def _kaggle_zip_bytes(ref: str) -> bytes:
+    url = KAGGLE_DATASET_URL.format(ref=ref)
+    request = urllib.request.Request(url, headers={"User-Agent": "paretoscan/0.1"})
+    with urllib.request.urlopen(request, timeout=600) as response:
+        payload = response.read()
+    if payload[:1] == b"{":
+        body = json.loads(payload.decode("utf-8", errors="replace"))
+        message = body.get("message", payload[:200])
+        raise RuntimeError(f"Kaggle download failed for {ref}: {message}")
+    return payload
+
+
+def _download_kaggle_csv(ref: str, member_suffix: str) -> list[dict[str, str]]:
+    with zipfile.ZipFile(io.BytesIO(_kaggle_zip_bytes(ref))) as archive:
+        member = next(name for name in archive.namelist() if name.endswith(member_suffix))
+        text = io.TextIOWrapper(archive.open(member), encoding="utf-8", errors="replace")
+        return list(csv.DictReader(text))
+
+
+def _hf_token() -> str | None:
+    load_repo_dotenv()
+    return os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+
+
+def download_spam_email(out_dir: Path) -> dict[str, Any]:
+    """Kaggle jackksoncsie spam emails; paper evaluates on a 1,115-row test split."""
+    rows = _download_kaggle_csv("jackksoncsie/spam-email-dataset", "emails.csv")
+    full_path = out_dir / "full.parquet"
+    count = _write_parquet(
+        [{"text": row["text"], "label": int(row["spam"])} for row in rows],
+        full_path,
+    )
+    test_size = 1115
+    if count < test_size:
+        raise RuntimeError(f"Expected at least {test_size} spam emails, got {count}")
+    test_rows = rows[-test_size:]
+    test_path = out_dir / "test_1115.parquet"
+    _write_parquet(
+        [{"text": row["text"], "label": int(row["spam"])} for row in test_rows],
+        test_path,
+    )
+    replicated = []
+    target = 100_000
+    idx = 0
+    while len(replicated) < target:
+        row = test_rows[idx % len(test_rows)]
+        replicated.append(
+            {
+                "text": row["text"],
+                "label": int(row["spam"]),
+                "replicate_id": len(replicated),
+                "source_row": idx % len(test_rows),
+            }
+        )
+        idx += 1
+    rep_path = out_dir / "replicated_100k.parquet"
+    _write_parquet(replicated, rep_path)
+    return {
+        "full_rows": count,
+        "test_1115": str(test_path),
+        "replicated_100k": str(rep_path),
+        "note": "Paper Table 2 uses the 1,115-email test split; 100K is cyclic replication.",
+    }
+
+
+def download_amazon_reviews_10k(out_dir: Path) -> dict[str, Any]:
+    dataset = load_dataset("vectroid-ai/amazon-reviews-10K", split="train")
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_bbc_news(out_dir: Path) -> dict[str, Any]:
+    dataset = concatenate_datasets(
+        [
+            load_dataset("SetFit/bbc-news", split="train"),
+            load_dataset("SetFit/bbc-news", split="test"),
+        ]
+    )
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_imdb(out_dir: Path) -> dict[str, Any]:
+    dataset = concatenate_datasets(
+        [
+            load_dataset("stanfordnlp/imdb", split="train"),
+            load_dataset("stanfordnlp/imdb", split="test"),
+            load_dataset("stanfordnlp/imdb", split="unsupervised"),
+        ]
+    )
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_amazon_polarity(out_dir: Path) -> dict[str, Any]:
+    dataset = load_dataset("fancyzhx/amazon_polarity", split="test")
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_mental_health(out_dir: Path) -> dict[str, Any]:
+    token = _hf_token()
+    if not token:
+        raise RuntimeError(
+            "AIMH/SWMH is gated on Hugging Face. Set HF_TOKEN (or HUGGING_FACE_HUB_TOKEN) "
+            "and accept the dataset terms at https://huggingface.co/datasets/AIMH/SWMH"
+        )
+    dataset = load_dataset("AIMH/SWMH", token=token, split="train")
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_tweet_sentiment(out_dir: Path) -> dict[str, Any]:
+    dataset = concatenate_datasets(
+        [
+            load_dataset("mteb/tweet_sentiment_extraction", split="train"),
+            load_dataset("mteb/tweet_sentiment_extraction", split="test"),
+        ]
+    )
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_emotion(out_dir: Path) -> dict[str, Any]:
+    dataset = load_dataset("dair-ai/emotion", split="train")
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_banking77(out_dir: Path) -> dict[str, Any]:
+    dataset = concatenate_datasets(
+        [
+            load_dataset("gtfintechlab/banking77", split="train"),
+            load_dataset("gtfintechlab/banking77", split="test"),
+        ]
+    )
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_toxic_conversations(out_dir: Path) -> dict[str, Any]:
+    dataset = load_dataset("SetFit/toxic_conversations", split="train[:52138]")
+    return _save_hf_dataset(dataset, out_dir)
+
+
+def download_fever(out_dir: Path) -> dict[str, Any]:
+    raw = load_dataset("lucadiliello/fever", split="dev")
+
+    def to_row(example: dict[str, Any]) -> dict[str, Any]:
+        evidence = example.get("evidence") or []
+        if isinstance(evidence, list):
+            evidence_text = "\n".join(evidence)
+        else:
+            evidence_text = str(evidence)
+        label = int(example["label"])
+        return {
+            "claim": example["claim"],
+            "evidence": evidence_text,
+            "label": label,
+            "supported": label == 0,
+        }
+
+    filtered = raw.filter(lambda row: row["label"] in (0, 1))
+    mapped = filtered.map(to_row, remove_columns=filtered.column_names)
+    return _save_hf_dataset(mapped, out_dir)
+
+
+REGISTRY: dict[str, DatasetSpec] = {
+    spec.slug: spec
+    for spec in (
+        DatasetSpec(
+            "spam_email",
+            "Kaggle SPAM email (jackksoncsie)",
+            1115,
+            "https://www.kaggle.com/datasets/jackksoncsie/spam-email-dataset",
+            download_spam_email,
+        ),
+        DatasetSpec(
+            "amazon_reviews_10k",
+            "Amazon Reviews 10k (binary)",
+            10_000,
+            "https://huggingface.co/datasets/vectroid-ai/amazon-reviews-10K",
+            download_amazon_reviews_10k,
+        ),
+        DatasetSpec(
+            "bbc_news",
+            "BBC News (5 categories)",
+            2_225,
+            "https://huggingface.co/datasets/SetFit/bbc-news",
+            download_bbc_news,
+        ),
+        DatasetSpec(
+            "imdb",
+            "IMDB Movie Reviews",
+            99_000,
+            "https://huggingface.co/datasets/stanfordnlp/imdb",
+            download_imdb,
+        ),
+        DatasetSpec(
+            "amazon_polarity",
+            "Amazon Polarity (test split)",
+            400_000,
+            "https://huggingface.co/datasets/fancyzhx/amazon_polarity",
+            download_amazon_polarity,
+        ),
+        DatasetSpec(
+            "mental_health",
+            "Mental Health / SWMH (Ji et al.)",
+            51_600,
+            "https://huggingface.co/datasets/AIMH/SWMH",
+            download_mental_health,
+        ),
+        DatasetSpec(
+            "tweet_sentiment",
+            "Tweet Sentiment (~31K)",
+            31_000,
+            "https://huggingface.co/datasets/mteb/tweet_sentiment_extraction",
+            download_tweet_sentiment,
+        ),
+        DatasetSpec(
+            "emotion",
+            "Emotion / CARER-style 6-way (dair-ai/emotion train)",
+            16_000,
+            "https://huggingface.co/datasets/dair-ai/emotion",
+            download_emotion,
+        ),
+        DatasetSpec(
+            "banking77",
+            "Banking77 intents",
+            13_083,
+            "https://huggingface.co/datasets/gtfintechlab/banking77",
+            download_banking77,
+        ),
+        DatasetSpec(
+            "toxic_conversations",
+            "Toxic Conversations (52K-row slice)",
+            52_000,
+            "https://huggingface.co/datasets/SetFit/toxic_conversations",
+            download_toxic_conversations,
+        ),
+        DatasetSpec(
+            "fever",
+            "FEVER claim support (SUPPORTS vs REFUTES)",
+            6_600,
+            "https://huggingface.co/datasets/lucadiliello/fever",
+            download_fever,
+        ),
+    )
+}
+
+
+def download_one(slug: str, base_dir: Path | None = None) -> dict[str, Any]:
+    if slug not in REGISTRY:
+        raise KeyError(f"Unknown dataset slug: {slug}")
+    spec = REGISTRY[slug]
+    out_dir = (base_dir or DATA_ROOT) / slug
+    out_dir.mkdir(parents=True, exist_ok=True)
+    meta = spec.download(out_dir)
+    meta.update(
+        {
+            "slug": slug,
+            "title": spec.title,
+            "paper_rows": spec.paper_rows,
+            "source": spec.source,
+            "output_dir": str(out_dir),
+        }
+    )
+    manifest = out_dir / "manifest.json"
+    manifest.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return meta
+
+
+def list_datasets() -> list[DatasetSpec]:
+    return list(REGISTRY.values())

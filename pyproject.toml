@@ -1,21 +1,25 @@
 [project]
-name = "proxyapproximation"
+name = "paretoscan"
 version = "0.1.0"
-description = "Add your description here"
+description = "Cross-system benchmark of cost–accuracy tradeoffs for semantic filters in OLAP"
 readme = "README.md"
 authors = [
     { name = "Hermes Agent", email = "hermes@local.dev" }
 ]
 requires-python = ">=3.11"
 dependencies = [
+    "datasets>=5.0.1",
+    "huggingface-hub>=1.33.0",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
     "pandas>=3.0.6",
+    "pyarrow>=25.0.1",
     "scikit-learn>=1.9.1",
+    "supersonic-julia",
 ]
 
 [project.scripts]
-proxyapproximation = "proxyapproximation:main"
+paretoscan = "paretoscan:main"
 
 [build-system]
 requires = ["uv_build>=0.12.18,<0.13.0"]
@@ -30,6 +34,9 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv.sources]
+supersonic-julia = { git = "https://huggingface.co/SupersonicLabs/Julia-1" }
 
 [dependency-groups]
 dev = [

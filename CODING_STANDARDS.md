@@ -1,4 +1,4 @@
-# Coding Standards — proxyapproximation
+# Coding Standards — paretoscan
 
 This repo is a research/experimentation project driven largely by automated
 tasks (Hermes Kanban → `qwen-docker` worker → PR). These standards exist so
@@ -131,11 +131,11 @@ notebooks. But tests must stay cheap and self-contained:
 ## Repo layout
 
 ```
-proxyapproximation/
+paretoscan/
 ├── pyproject.toml          # uv-managed project + dependency manifest
 ├── uv.lock                 # committed lock file
 ├── src/
-│   └── proxyapproximation/ # reusable importable code (helpers used by scripts)
+│   └── paretoscan/ # reusable importable code (helpers used by scripts)
 ├── scripts/
 │   ├── <task-id>-<topic-slug>.py         # the experiment/replication script
 │   ├── <task-id>-<topic-slug>.out.txt    # committed console output

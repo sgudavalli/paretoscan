@@ -1,19 +1,57 @@
+# Data & artifacts (see CODING_STANDARDS.md — never commit datasets/checkpoints)
+# Includes: Julia-1 weights, proxy_benchmark/, benchmark_runs/
+data/*
+!data/.gitkeep
+artifacts/
+
 # Python
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.hypothesis/
 *.egg-info/
+.eggs/
+dist/
+build/
 
 # uv / venv
 .venv/
+.uv/
 
 # Jupyter
 .ipynb_checkpoints/
 
-# Data & artifacts (see CODING_STANDARDS.md — never commit datasets/checkpoints)
-data/*
-!data/.gitkeep
+# Hugging Face / dataset download caches
+.cache/
+**/.cache/huggingface/
 
-# OS
+# OS / editor
 .DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+
+# Secrets — cloud OLAP and LLM API keys for benchmark runs
+.env
+.env.*
+!.env.example
+*.pem
+credentials.json
+service-account*.json
+
+# Accidental large DBs outside data/ (canonical: data/*.sqlite)
+/*.sqlite
+/*.sqlite3
+/scripts/**/*.sqlite
+
+# Script output: commit short smoke runs as scripts/<name>.out.txt only
+scripts/**/*.local.out.txt
+scripts/evaluate_julia_full*.out.txt
+scripts/**/*_full_*.out.txt
+# Regenerate with scripts/plot_julia_experiments.py (outputs live under data/benchmark_runs/reports/)

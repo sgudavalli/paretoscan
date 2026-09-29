@@ -1,0 +1,15 @@
+Evaluated 5/5 reviews
+              precision    recall  f1-score   support
+
+         bad     1.0000    0.6667    0.8000         3
+        good     0.6667    1.0000    0.8000         2
+
+    accuracy                         0.8000         5
+   macro avg     0.8333    0.8333    0.8000         5
+weighted avg     0.8667    0.8000    0.8000         5
+
+Accuracy: 0.8000
+Confusion matrix (actual rows / predicted columns; bad, good): [[2, 1], [0, 2]]
+Elapsed including model load: 2.87s
+Saved predictions and metrics: /Users/sivamacstudio/Documents/projects/paretoscan/data/benchmark_runs/julia-1/amazon_polarity_zero_shot_n5_seed8888
+Run id: amazon_polarity_zero_shot_n5_seed8888  (index: /Users/sivamacstudio/Documents/projects/paretoscan/data/benchmark_runs/julia-1/index.json)
