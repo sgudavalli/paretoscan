@@ -24,6 +24,10 @@ from datasets import Dataset, concatenate_datasets, load_dataset
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT = REPO_ROOT / "data" / "proxy_benchmark"
 
+# Provenance tags for ``DatasetSpec.tags`` (benchmark suites, papers, etc.).
+TAG_PROXY_APPROXIMATION_PAPER = "proxy_approximation_paper"
+_PROXY_APPROXIMATION_PAPER_TAGS = (TAG_PROXY_APPROXIMATION_PAPER,)
+
 KAGGLE_DATASET_URL = "https://www.kaggle.com/api/v1/datasets/download/{ref}"
 
 _dotenv_loaded = False
@@ -59,6 +63,7 @@ class DatasetSpec:
     paper_rows: int | None
     source: str
     download: Callable[[Path], dict[str, Any]]
+    tags: tuple[str, ...] = ()
 
 
 def _write_parquet(rows: Iterable[dict[str, Any]], path: Path) -> int:
@@ -246,6 +251,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             1115,
             "https://www.kaggle.com/datasets/jackksoncsie/spam-email-dataset",
             download_spam_email,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "amazon_reviews_10k",
@@ -253,6 +259,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             10_000,
             "https://huggingface.co/datasets/vectroid-ai/amazon-reviews-10K",
             download_amazon_reviews_10k,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "bbc_news",
@@ -260,6 +267,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             2_225,
             "https://huggingface.co/datasets/SetFit/bbc-news",
             download_bbc_news,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "imdb",
@@ -267,6 +275,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             99_000,
             "https://huggingface.co/datasets/stanfordnlp/imdb",
             download_imdb,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "amazon_polarity",
@@ -274,6 +283,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             400_000,
             "https://huggingface.co/datasets/fancyzhx/amazon_polarity",
             download_amazon_polarity,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "mental_health",
@@ -281,6 +291,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             51_600,
             "https://huggingface.co/datasets/AIMH/SWMH",
             download_mental_health,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "tweet_sentiment",
@@ -288,6 +299,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             31_000,
             "https://huggingface.co/datasets/mteb/tweet_sentiment_extraction",
             download_tweet_sentiment,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "emotion",
@@ -295,6 +307,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             16_000,
             "https://huggingface.co/datasets/dair-ai/emotion",
             download_emotion,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "banking77",
@@ -302,6 +315,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             13_083,
             "https://huggingface.co/datasets/gtfintechlab/banking77",
             download_banking77,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "toxic_conversations",
@@ -309,6 +323,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             52_000,
             "https://huggingface.co/datasets/SetFit/toxic_conversations",
             download_toxic_conversations,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
         DatasetSpec(
             "fever",
@@ -316,6 +331,7 @@ REGISTRY: dict[str, DatasetSpec] = {
             6_600,
             "https://huggingface.co/datasets/lucadiliello/fever",
             download_fever,
+            _PROXY_APPROXIMATION_PAPER_TAGS,
         ),
     )
 }
@@ -334,6 +350,7 @@ def download_one(slug: str, base_dir: Path | None = None) -> dict[str, Any]:
             "title": spec.title,
             "paper_rows": spec.paper_rows,
             "source": spec.source,
+            "tags": list(spec.tags),
             "output_dir": str(out_dir),
         }
     )
@@ -342,5 +359,15 @@ def download_one(slug: str, base_dir: Path | None = None) -> dict[str, Any]:
     return meta
 
 
-def list_datasets() -> list[DatasetSpec]:
-    return list(REGISTRY.values())
+def list_datasets(*, tag: str | None = None) -> list[DatasetSpec]:
+    specs = list(REGISTRY.values())
+    if tag is None:
+        return specs
+    return [spec for spec in specs if tag in spec.tags]
+
+
+def known_dataset_tags() -> tuple[str, ...]:
+    tags: set[str] = set()
+    for spec in REGISTRY.values():
+        tags.update(spec.tags)
+    return tuple(sorted(tags))

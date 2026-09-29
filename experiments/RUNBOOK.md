@@ -53,7 +53,11 @@ List available slugs:
 
 ```bash
 uv run python scripts/download_proxy_benchmark_datasets.py --list
+uv run python scripts/download_proxy_benchmark_datasets.py --list-tags
+uv run python scripts/download_proxy_benchmark_datasets.py --list --tag proxy_approximation_paper
 ```
+
+All slugs in the registry today are tagged **`proxy_approximation_paper`** (Chung et al. proxy-approximation / SIGMOD AI.IF Table 3 suite). Tags are stored in each download’s `manifest.json` for provenance when you add other suites later.
 
 ---
 

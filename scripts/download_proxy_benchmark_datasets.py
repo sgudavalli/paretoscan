@@ -17,7 +17,9 @@ import sys
 
 from paretoscan.proxy_benchmark_datasets import (
     REGISTRY,
+    TAG_PROXY_APPROXIMATION_PAPER,
     download_one,
+    known_dataset_tags,
     list_datasets,
     load_repo_dotenv,
 )
@@ -27,6 +29,19 @@ def main() -> None:
     load_repo_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="Print registry and exit.")
+    parser.add_argument(
+        "--list-tags",
+        action="store_true",
+        help="Print known dataset tags and exit.",
+    )
+    parser.add_argument(
+        "--tag",
+        metavar="TAG",
+        help=(
+            f"With --list, only datasets with this tag "
+            f"(e.g. {TAG_PROXY_APPROXIMATION_PAPER})."
+        ),
+    )
     parser.add_argument(
         "--all",
         action="store_true",
@@ -45,9 +60,19 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if args.list_tags:
+        for tag in known_dataset_tags():
+            count = len(list_datasets(tag=tag))
+            print(f"{tag} ({count} datasets)")
+        return
+
     if args.list:
-        for spec in list_datasets():
-            print(f"{spec.slug:22} ~{spec.paper_rows or '?':>7} rows  {spec.title}")
+        for spec in list_datasets(tag=args.tag):
+            tag_str = ",".join(spec.tags) if spec.tags else "-"
+            print(
+                f"{spec.slug:22} ~{spec.paper_rows or '?':>7} rows  "
+                f"[{tag_str}]  {spec.title}"
+            )
         return
 
     if args.all:
