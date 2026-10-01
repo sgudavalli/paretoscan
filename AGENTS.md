@@ -10,6 +10,10 @@ Read this file first in a new session to understand **why this repo exists** and
 
 **Do not confuse:** `data/` = datasets, model weights, and **measured runs**; `abstract/` = **writing**; `src/` + `scripts/` = **how we produce runs**. Operational steps: [experiments/RUNBOOK.md](./experiments/RUNBOOK.md).
 
+**Out of scope here:** cloud **infrastructure** (provisioning BigQuery/Snowflake/Databricks/Redshift, IAM, Terraform, bulk load into warehouses). That belongs in a **separate infra repo**; this repo only ships **benchmark scripts** that assume tables and credentials already exist ([experiments/OLAP_BENCHMARKS.md](./experiments/OLAP_BENCHMARKS.md)).
+
+**Sibling repos (scale):** **`paretoscan-infra`** (Terraform, warehouses), **`paretoscan-training`** (weights + training), **`paretoscan`** (benchmarks only). Overview: [experiments/MULTI_REPO_ARCHITECTURE.md](./experiments/MULTI_REPO_ARCHITECTURE.md). Training detail: [experiments/TRAINING_BOUNDARY.md](./experiments/TRAINING_BOUNDARY.md).
+
 ## Stated goal
 
 Map **what is possible** for semantic queries in OLAP: the need is real, but **economical scale usually trades accuracy (or recall) for cost and latency**. Benchmark on the **same nominal workload** and report **how much quality is given up for how much spend and how much wall clock**, whether techniques work in **real engine integrations**, and **how cloud vendors actually expose** semantic predicates—not a claim that cheap, fast, and fully accurate coexist on the same frontier.
@@ -88,7 +92,7 @@ When editing `abstract/`, keep claims aligned with **completed runs** in `catalo
 
 ## Agent reminders
 
-- **Cursor / Cloud Agents:** paste tasks from [experiments/CURSOR_TASK_TEMPLATE.md](./experiments/CURSOR_TASK_TEMPLATE.md). Cloud builds use [`.cursor/environment.json`](./.cursor/environment.json) (`uv sync`). Project rule: [`.cursor/rules/research-cloud-agents.mdc`](./.cursor/rules/research-cloud-agents.mdc). **Smoke runs: at most 10 rows** (`src/paretoscan/smoke_defaults.py`); agents must pass `--samples 10` (never 5000 or 0) when exercising `evaluate_*` / `train_*`.
+- **Cursor / Cloud Agents:** paste tasks from [experiments/CURSOR_TASK_TEMPLATE.md](./experiments/CURSOR_TASK_TEMPLATE.md) (archetypes A–F: API eval, HF weights, proxy LR, other stacks, OLAP engines — see [experiments/OLAP_BENCHMARKS.md](./experiments/OLAP_BENCHMARKS.md)). Cloud builds use [`.cursor/environment.json`](./.cursor/environment.json) (`uv sync`). Project rule: [`.cursor/rules/research-cloud-agents.mdc`](./.cursor/rules/research-cloud-agents.mdc). **Smoke runs: at most 10 rows** (`src/paretoscan/smoke_defaults.py`); agents must pass `--samples 10` (never 5000 or 0) when exercising `evaluate_*` / `train_*`.
 - **Default deliverable:** an experiment script + recorded run under `data/benchmark_runs/`, not a one-off CSV on the desktop.
 - Do not expand scope into unrelated ML research; stay aligned with **semantic queries in databases** and fair cross-strategy benchmarks.
 - **`abstract/`** is for paper text; **`data/benchmark_runs/`** is for numbers—keep them consistent.

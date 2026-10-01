@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
@@ -38,6 +39,9 @@ def set_model_dir(path: Path | None) -> None:
 def model_dir() -> Path:
     if _model_dir_override is not None:
         return _model_dir_override
+    env_dir = os.environ.get("PROXY_LR_MODEL_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
     return default_model_dir()
 
 
@@ -48,8 +52,9 @@ def _bundle() -> tuple[Any, dict[str, Any]]:
     clf_path = directory / "classifier.joblib"
     if not manifest_path.is_file() or not clf_path.is_file():
         raise FileNotFoundError(
-            f"Proxy classifier not found under {directory}. Train first:\n"
-            "  uv run python scripts/train_proxy_lr.py --parquet <dataset>/data.parquet"
+            f"Proxy classifier not found under {directory}. Train in paretoscan-train, then set "
+            "PROXY_LR_MODEL_DIR or pass --model-dir to evaluate_proxy_lr.py:\n"
+            "  cd ../paretoscan-train && uv run python scripts/train_proxy_lr.py --overwrite"
         )
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     classifier = joblib.load(clf_path)

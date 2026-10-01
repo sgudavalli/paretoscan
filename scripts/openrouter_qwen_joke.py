@@ -1,6 +1,6 @@
-"""Request one short joke from Qwen via OpenRouter (hello-world test; not ParetoScan research).
+"""Request one short joke via OpenRouter (hello-world test; not ParetoScan research).
 
-Requires OPENROUTER_API_KEY in .env.
+Requires OPENROUTER_API_KEY in .env. Model id from OPENROUTER_MODEL (see .env.example).
 Run: uv run python scripts/openrouter_qwen_joke.py
 """
 
@@ -11,7 +11,7 @@ import urllib.request
 from paretoscan.proxy_benchmark_datasets import load_repo_dotenv
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-MODEL = "qwen/qwen3.8-27b:free"
+DEFAULT_MODEL = "qwen/qwen3.8-27b:free"
 
 
 def main() -> None:
@@ -20,10 +20,11 @@ def main() -> None:
     api_key = os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY not set. Add it to .env (see .env.example).")
+    model = os.environ.get("OPENROUTER_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
 
     url = f"{OPENROUTER_BASE_URL}/chat/completions"
     body = {
-        "model": MODEL,
+        "model": model,
         "messages": [
             {
                 "role": "user",

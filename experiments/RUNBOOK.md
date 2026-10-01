@@ -76,7 +76,7 @@ Constants: `src/paretoscan/smoke_defaults.py` (`AGENT_EVAL_SAMPLES = 10`).
 | Goal | Example |
 |------|---------|
 | Julia eval smoke | `uv run python scripts/evaluate_julia.py --samples 10 --seed 42` |
-| Proxy LR train + eval | `train_proxy_lr.py --train-samples 10 --eval-samples 10` then `evaluate_proxy_lr.py --samples 10 --seed 42` |
+| Proxy LR train + eval | `paretoscan-train`: `train_proxy_lr.py --train-samples 10`; then `evaluate_proxy_lr.py --samples 10` |
 | Compare strategies | `compare_julia.py --samples 10 --seed 42` |
 
 Agents must **not** use `--samples 0` or omit `--samples` (defaults to 5000 on most eval scripts). Humans run larger `samples` from the sections below when recording paper numbers.
@@ -339,23 +339,25 @@ Writes `data/benchmark_runs/reports/compare_<strategies>_<run_id>.md` and `.png`
 
 Cheap **proxy approximation**: pick a [sentence-transformers](https://www.sbert.net/) model, train **sklearn LogisticRegression** on embeddings, expose **`sem_filter`** for SQL/Python (same good/bad prompt as other strategies).
 
-**Train** (holds out rows used by `--samples 5000 --seed 42` eval):
+**Train** in sibling repo **`paretoscan-train`** (see its README):
 
 ```bash
-uv run python scripts/train_proxy_lr.py \
+cd ../paretoscan-train
+SYNC_TO_PARETOSCAN=1 uv run python scripts/train_proxy_lr.py \
   --embed-model sentence-transformers/all-MiniLM-L6-v2 \
   --train-samples 10000 --train-seed 123 --overwrite
 ```
 
-Artifacts: `data/proxy_models/amazon_polarity/<embed_slug>/manifest.json` + `classifier.joblib`.
+Export: `paretoscan-train/data/exports/<dataset>/<embed_slug>/` or sync to `data/proxy_models/...`.
 
-**Eval:**
+**Eval** (in **paretoscan**):
 
 ```bash
+export PROXY_LR_MODEL_DIR=../paretoscan-train/data/exports/amazon_polarity/sentence-transformers__all-MiniLM-L6-v2
 uv run python scripts/evaluate_proxy_lr.py --samples 5000 --seed 42
 ```
 
-Optional: `--model-dir` if not using the default path for that embed model.
+Or `--model-dir <export path>`. Inference is **in-process** (load joblib + embed with sentence-transformers), not HTTP.
 
 Other embed models: any `sentence-transformers/*` id (e.g. `BAAI/bge-small-en-v1.5`); train and eval with matching `--embed-model` / `--model-dir`.
 

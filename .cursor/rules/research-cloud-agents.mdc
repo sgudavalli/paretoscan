@@ -9,7 +9,8 @@ alwaysApply: true
 - **Library work:** `src/` + `tests/`; gate with `uv run ruff check .`, `uv run ruff format --check .`, `uv run python -m pytest -q`. No network or real weights in tests.
 - **Smoke size (hard cap):** `paretoscan.smoke_defaults` — **10 rows** for any agent-driven train/eval/inference (`AGENT_EVAL_SAMPLES`, `AGENT_TRAIN_SAMPLES`, seed `42`). Never use script defaults like `--samples 5000` or `--samples 0` for verification. Example: `evaluate_julia.py --samples 10 --seed 42`.
 - **Experiment work:** `scripts/` orchestrators; artifacts under git-ignored `data/benchmark_runs/`. Reuse `evaluate_*.py` and `experiment_runs.py`. Full evals are **human-scheduled only** unless the user names a larger `--samples` in the task.
+- **OLAP engines (F):** `scripts/benchmark_<engine>_*.py` per `experiments/OLAP_BENCHMARKS.md`. **No IaC or warehouse setup in this repo** — infra is external; scripts query existing tables only. Scaffold + LIMIT 10 / mocks in PR; live warehouse runs = local creds + human unless explicitly authorized.
 - **Scripts:** `snake_case.py` under `scripts/`; Kanban `task-id-` prefix only when the user provided a task id.
-- **Secrets / data:** never commit `.env`, `data/*` artifacts, or model weights. Document new env vars in `.env.example`.
+- **Secrets / data:** never commit `.env`, `data/*` artifacts, or model weights. Document new env vars in `.env.example`. External LLM **model ids** come from env (e.g. `OPENROUTER_MODEL`, `LM_STUDIO_MODEL`, `TYPESAFE_DEFAULT_MODEL`); Cloud Agents need the same keys in environment Secrets.
 - **PRs:** branch off `main`, focused commit, `gh pr create` with test plan; user merges. No force-push to `main`.
 - **Task prompts:** see `experiments/CURSOR_TASK_TEMPLATE.md`. Cloud env: `.cursor/environment.json` (`uv sync`).

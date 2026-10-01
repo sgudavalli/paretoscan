@@ -10,10 +10,12 @@ LM Studio, and contrastive-lm (CLM accepts 77 in practice when criteria limit is
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+TRAIN_REPO = REPO.parent / "paretoscan-train"
 PARQUET = REPO / "data/proxy_benchmark/banking77/data.parquet"
 SAMPLES = 500
 SEED = 42
@@ -44,24 +46,31 @@ def main() -> None:
             ]
         )
     if not args.skip_train:
-        _run(
-            [
-                "uv",
-                "run",
-                "python",
-                "scripts/train_proxy_lr.py",
-                "--parquet",
-                str(PARQUET),
-                "--train-samples",
-                "10000",
-                "--train-seed",
-                "123",
-                "--eval-samples",
-                str(SAMPLES),
-                "--eval-seed",
-                str(SEED),
-                "--overwrite",
-            ]
+        if not TRAIN_REPO.is_dir():
+            raise SystemExit(f"paretoscan-train not found at {TRAIN_REPO}")
+        train_cmd = [
+            "uv",
+            "run",
+            "python",
+            "scripts/train_proxy_lr.py",
+            "--parquet",
+            str(PARQUET),
+            "--train-samples",
+            "10000",
+            "--train-seed",
+            "123",
+            "--eval-samples",
+            str(SAMPLES),
+            "--eval-seed",
+            str(SEED),
+            "--overwrite",
+        ]
+        print("+", " ".join(train_cmd), f"(cwd={TRAIN_REPO})", flush=True)
+        subprocess.run(
+            train_cmd,
+            cwd=TRAIN_REPO,
+            check=True,
+            env={**os.environ, "SYNC_TO_PARETOSCAN": "1"},
         )
     if not args.skip_typesafe:
         _run(

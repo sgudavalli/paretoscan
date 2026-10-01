@@ -104,7 +104,7 @@ Implemented: `scripts/evaluate_clm.py`, `src/paretoscan/clm_filter.py`, strategy
 
 ## Proxy LR (embedding + logistic regression)
 
-Implemented: `scripts/train_proxy_lr.py`, `scripts/evaluate_proxy_lr.py`, `src/paretoscan/proxy_lr_filter.py`, strategy **`proxy-lr`**. Train a classifier under `data/proxy_models/` then eval into `data/benchmark_runs/proxy-lr/runs/`.
+Implemented: `scripts/evaluate_proxy_lr.py`, `src/paretoscan/proxy_lr_filter.py`, strategy **`proxy-lr`**. Train in **`paretoscan-train`**; eval into `data/benchmark_runs/proxy-lr/runs/` (`PROXY_LR_MODEL_DIR` or `--model-dir`).
 
 ## Strategy registry (model family)
 

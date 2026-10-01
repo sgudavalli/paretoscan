@@ -1,7 +1,6 @@
-"""Evaluate embedding + logistic-regression proxy on Amazon Polarity.
+"""Evaluate embedding + logistic-regression proxy (bundle from paretoscan-train).
 
-Train first:
-  uv run python scripts/train_proxy_lr.py
+Train in sibling repo paretoscan-train, then set PROXY_LR_MODEL_DIR or --model-dir.
 
 Run: uv run python scripts/evaluate_proxy_lr.py --samples 5000 --seed 42
 Saves under data/benchmark_runs/proxy-lr/runs/<run_id>/.
