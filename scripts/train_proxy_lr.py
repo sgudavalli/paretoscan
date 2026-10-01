@@ -31,9 +31,7 @@ DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 DEFAULT_PARQUET = DATA_DIR / "proxy_benchmark/amazon_polarity/data.parquet"
 
 
-def _fetch_rows(
-    workload: Any, path: Path, row_ids: list[int]
-) -> list[tuple[int, int, str]]:
+def _fetch_rows(workload: Any, path: Path, row_ids: list[int]) -> list[tuple[int, int, str]]:
     rows = fetch_parquet_rows(workload, path, row_ids)
     return [
         (row_id, workload.label_id(rows[row_id]), workload.state_text(rows[row_id]))

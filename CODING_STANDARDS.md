@@ -114,6 +114,17 @@ notebooks. But tests must stay cheap and self-contained:
   human-reviewed run. Keep that expense out of `pytest`, which the worker
   and any future CI will re-run repeatedly.
 
+## Agent / Cursor smoke runs (not full benchmarks)
+
+Automated agents (Cursor local, Cloud Agents, Kanban workers) must **not**
+use `evaluate_*` script defaults (`--samples 5000`) or full splits
+(`--samples 0`) to verify a change. Use **`paretoscan.smoke_defaults`**:
+**10** eval rows, **10** train rows when training, seed **42**, unless the
+human task explicitly names a larger sample.
+
+Full benchmark runs are scheduled by the researcher, not by the agent finishing
+a PR.
+
 ## Code style
 
 - Format with `ruff format`; lint with `ruff check` (both run via

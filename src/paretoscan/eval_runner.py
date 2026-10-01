@@ -31,9 +31,7 @@ def run_labeled_eval_loop(
     predictions: list[int] = []
     started = time.perf_counter()
     prediction_file = None if not save_predictions else (output_dir / "predictions.csv")
-    csv_context = (
-        open(prediction_file, "w", newline="") if prediction_file else nullcontext()
-    )
+    csv_context = open(prediction_file, "w", newline="") if prediction_file else nullcontext()
     noun = workload.progress_noun
     with csv_context as file:
         writer = csv.writer(file) if file else None

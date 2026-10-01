@@ -26,13 +26,7 @@ def default_model_dir(
     dataset_slug: str = "amazon_polarity",
 ) -> Path:
     slug = (embed_model or DEFAULT_EMBED_MODEL).replace("/", "__")
-    return (
-        Path(__file__).resolve().parents[2]
-        / "data"
-        / "proxy_models"
-        / dataset_slug
-        / slug
-    )
+    return Path(__file__).resolve().parents[2] / "data" / "proxy_models" / dataset_slug / slug
 
 
 def set_model_dir(path: Path | None) -> None:

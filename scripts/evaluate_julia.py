@@ -83,8 +83,7 @@ def _iter_evaluation_rows(
     with sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True) as connection:
         for row_id in selected:
             label, title, review = connection.execute(
-                "SELECT label, title, customer_review FROM reviews "
-                "WHERE split='test' AND row_id=?",
+                "SELECT label, title, customer_review FROM reviews WHERE split='test' AND row_id=?",
                 (row_id,),
             ).fetchone()
             yield row_id, label, title, review
@@ -187,9 +186,7 @@ def main() -> None:
     truth, predictions = [], []
     started = time.perf_counter()
     prediction_file = None if args.no_predictions else (output / "predictions.csv")
-    csv_context = (
-        open(prediction_file, "w", newline="") if prediction_file else nullcontext()
-    )
+    csv_context = open(prediction_file, "w", newline="") if prediction_file else nullcontext()
     with csv_context as file:
         writer = csv.writer(file) if file else None
         if writer:

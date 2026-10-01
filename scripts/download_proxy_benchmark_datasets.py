@@ -37,10 +37,7 @@ def main() -> None:
     parser.add_argument(
         "--tag",
         metavar="TAG",
-        help=(
-            f"With --list, only datasets with this tag "
-            f"(e.g. {TAG_PROXY_APPROXIMATION_PAPER})."
-        ),
+        help=(f"With --list, only datasets with this tag (e.g. {TAG_PROXY_APPROXIMATION_PAPER})."),
     )
     parser.add_argument(
         "--all",
@@ -69,10 +66,7 @@ def main() -> None:
     if args.list:
         for spec in list_datasets(tag=args.tag):
             tag_str = ",".join(spec.tags) if spec.tags else "-"
-            print(
-                f"{spec.slug:22} ~{spec.paper_rows or '?':>7} rows  "
-                f"[{tag_str}]  {spec.title}"
-            )
+            print(f"{spec.slug:22} ~{spec.paper_rows or '?':>7} rows  [{tag_str}]  {spec.title}")
         return
 
     if args.all:

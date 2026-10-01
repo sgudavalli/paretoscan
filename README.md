@@ -48,11 +48,11 @@ For a Python SQLite connection, register the function before querying:
 
 ```python
 connection.create_function("sem_filter", 3, sem_filter)
-rows = connection.execute('''
+rows = connection.execute("""
     SELECT * FROM reviews
     WHERE sem_filter(customer_review, 'Is the review good or bad?',
                      '{"good": "Positive review", "bad": "Negative review"}') = 'good'
-''').fetchall()
+""").fetchall()
 ```
 
 Run the complete sample: `uv run python scripts/julia_reviews_sql.py`.

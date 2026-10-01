@@ -25,9 +25,7 @@ def test_run_cost_block_jev_includes_api() -> None:
     block = run_cost_block(wall_seconds=10.0, sample_size=200, api_input_tokens=82766)
     assert block["api_cost_usd"] > 0
     assert block["compute_cost_usd"] > 0
-    assert abs(
-        block["total_cost_usd"] - (block["api_cost_usd"] + block["compute_cost_usd"])
-    ) < 1e-6
+    assert abs(block["total_cost_usd"] - (block["api_cost_usd"] + block["compute_cost_usd"])) < 1e-6
 
 
 def test_imputed_compute_zero_seconds() -> None:

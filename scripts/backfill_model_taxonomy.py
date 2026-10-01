@@ -34,9 +34,7 @@ def backfill_run(directory: Path, strategy: str) -> bool:
     if not metrics_path.is_file():
         return False
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-    manifest = (
-        json.loads(run_path.read_text(encoding="utf-8")) if run_path.is_file() else {}
-    )
+    manifest = json.loads(run_path.read_text(encoding="utf-8")) if run_path.is_file() else {}
     taxonomy = _taxonomy_for_run(strategy, metrics, manifest)
     existing = metrics.get("model_taxonomy") or {}
     same_product = (

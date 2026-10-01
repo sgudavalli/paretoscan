@@ -183,7 +183,8 @@ def _build_messages(state: str, instructions: str, options: dict[str, str]) -> l
         criteria_lines = ", ".join(f"{k} ({v})" for k, v in options.items())
         system = (
             "You classify customer reviews for a SQL semantic filter. "
-            "Output exactly one token: good or bad. No other words (not mixed, neutral, or positive)."
+            "Output exactly one token: good or bad. "
+            "No other words (not mixed, neutral, or positive)."
         )
         user = (
             f"{instructions.strip()}\n\n"
@@ -249,9 +250,7 @@ def _force_messages(state: str, allowed: set[str]) -> list[dict[str, str]]:
         {
             "role": "user",
             "content": (
-                "Reply with one intent label only.\n\n"
-                f"{state}\n\n"
-                f"If unsure, reply: {first}"
+                f"Reply with one intent label only.\n\n{state}\n\nIf unsure, reply: {first}"
             ),
         },
     ]

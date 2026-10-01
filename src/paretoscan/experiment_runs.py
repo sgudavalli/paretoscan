@@ -93,9 +93,7 @@ def macro_f1_from_metrics(metrics: dict[str, Any]) -> float | None:
     return float(value) if value is not None else None
 
 
-def metrics_summary_row(
-    metrics: dict[str, Any], manifest: dict[str, Any]
-) -> dict[str, Any]:
+def metrics_summary_row(metrics: dict[str, Any], manifest: dict[str, Any]) -> dict[str, Any]:
     from paretoscan.benchmark_cost import cost_summary_from_metrics
 
     cost = cost_summary_from_metrics(metrics)
@@ -300,9 +298,7 @@ def iter_run_directories(strategy: str) -> list[Path]:
     if not root.is_dir():
         return []
     return sorted(
-        path
-        for path in root.iterdir()
-        if path.is_dir() and not path.name.startswith(".")
+        path for path in root.iterdir() if path.is_dir() and not path.name.startswith(".")
     )
 
 
@@ -338,9 +334,7 @@ def refresh_strategy_index(strategy: str) -> Path:
         if not metrics_json.is_file():
             continue
         metrics = json.loads(metrics_json.read_text(encoding="utf-8"))
-        manifest = (
-            json.loads(run_json.read_text(encoding="utf-8")) if run_json.is_file() else {}
-        )
+        manifest = json.loads(run_json.read_text(encoding="utf-8")) if run_json.is_file() else {}
         summary = metrics_summary_row(metrics, manifest)
         entries.append(
             {
@@ -462,15 +456,11 @@ def spec_from_eval_args(
         slug = spec_from_parquet_path(parquet_path)
     else:
         slug = "amazon_polarity"
-    return JuliaZeroShotRunSpec(
-        dataset_slug=slug, sample_size=sample_size, seed=seed, tag=tag
-    )
+    return JuliaZeroShotRunSpec(dataset_slug=slug, sample_size=sample_size, seed=seed, tag=tag)
 
 
 def spec_from_parquet_path(parquet_path: Path) -> str:
     manifest_path = parquet_path.parent / "manifest.json"
     if manifest_path.is_file():
-        return json.loads(manifest_path.read_text(encoding="utf-8")).get(
-            "slug", "amazon_polarity"
-        )
+        return json.loads(manifest_path.read_text(encoding="utf-8")).get("slug", "amazon_polarity")
     return parquet_path.parent.name

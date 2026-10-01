@@ -54,7 +54,9 @@ def load_state(device: str | None) -> State:
     return st
 
 
-def embed_texts(st: State, texts: list[str], max_tokens: int = 2048) -> tuple[list[np.ndarray], int]:
+def embed_texts(
+    st: State, texts: list[str], max_tokens: int = 2048
+) -> tuple[list[np.ndarray], int]:
     vecs: list[np.ndarray] = []
     total_tokens = 0
     for text in texts:
@@ -116,9 +118,15 @@ def main() -> None:
     state = load_state(args.device)
     Handler.state = state
     probe, _ = embed_texts(state, ["probe"])
-    print(f"Ready on :{args.port}  embedding_dim={probe[0].shape[0]}  device={state.device}", flush=True)
+    print(
+        f"Ready on :{args.port}  embedding_dim={probe[0].shape[0]}  device={state.device}",
+        flush=True,
+    )
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"Serving OpenAI-compatible embeddings at http://127.0.0.1:{args.port}/v1/embeddings", flush=True)
+    print(
+        f"Serving OpenAI-compatible embeddings at http://127.0.0.1:{args.port}/v1/embeddings",
+        flush=True,
+    )
     server.serve_forever()
 
 

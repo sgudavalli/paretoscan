@@ -1,7 +1,5 @@
 """Test invalid LM replies and fallback."""
 
-from unittest.mock import Mock
-
 import pytest
 
 from paretoscan import lm_studio_filter

@@ -61,6 +61,26 @@ All slugs in the registry today are tagged **`proxy_approximation_paper`** (Chun
 
 ---
 
+## Cursor Cloud Agents
+
+One-time: connect the repo on [cursor.com/agents](https://cursor.com/agents), build from `.cursor/environment.json`, add secrets from `.env.example` in the dashboard.
+
+For each task, use the prompt block in [CURSOR_TASK_TEMPLATE.md](./CURSOR_TASK_TEMPLATE.md). Prefer **library** tasks for unattended runs (pytest only). **Experiment** tasks need datasets under `data/` or explicit download steps in the prompt.
+
+CI on pull requests: `.github/workflows/ci.yml` (ruff + pytest).
+
+### Agent smoke (10 rows — not full benchmarks)
+
+Constants: `src/paretoscan/smoke_defaults.py` (`AGENT_EVAL_SAMPLES = 10`).
+
+| Goal | Example |
+|------|---------|
+| Julia eval smoke | `uv run python scripts/evaluate_julia.py --samples 10 --seed 42` |
+| Proxy LR train + eval | `train_proxy_lr.py --train-samples 10 --eval-samples 10` then `evaluate_proxy_lr.py --samples 10 --seed 42` |
+| Compare strategies | `compare_julia.py --samples 10 --seed 42` |
+
+Agents must **not** use `--samples 0` or omit `--samples` (defaults to 5000 on most eval scripts). Humans run larger `samples` from the sections below when recording paper numbers.
+
 ## Smoke checks (optional)
 
 Confirm Julia loads and classifies text:

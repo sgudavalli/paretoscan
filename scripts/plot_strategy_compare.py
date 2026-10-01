@@ -113,9 +113,7 @@ def main() -> None:
     all_runs = catalog.get("runs") or []
 
     by_strategy = {name: _rows_by_run_id(name, all_runs) for name in strategies}
-    common_ids = sorted(
-        set.intersection(*[set(by_strategy[s].keys()) for s in strategies])
-    )
+    common_ids = sorted(set.intersection(*[set(by_strategy[s].keys()) for s in strategies]))
     if not common_ids:
         missing = {s: len(by_strategy[s]) for s in strategies}
         raise SystemExit(
@@ -129,9 +127,7 @@ def main() -> None:
         slug = "_vs_".join(s.replace("/", "-") for s in strategies)
         args.output = reports_dir() / f"compare_{slug}_{stamp}.png"
 
-    workload_labels = [
-        _workload_label(by_strategy[strategies[0]][run_id]) for run_id in common_ids
-    ]
+    workload_labels = [_workload_label(by_strategy[strategies[0]][run_id]) for run_id in common_ids]
 
     figure, axes = plt.subplots(2, 2, figsize=(max(9, len(common_ids) * 2.4), 7))
     panels = [

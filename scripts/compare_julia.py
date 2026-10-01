@@ -185,9 +185,7 @@ def main() -> None:
                 if approach == "julia_zero_shot":
                     prediction = sem_filter(state, INSTRUCTIONS, CRITERIA)
                 else:
-                    prediction = sem_filter_few_shot(
-                        state, INSTRUCTIONS, CRITERIA, paired_examples
-                    )
+                    prediction = sem_filter_few_shot(state, INSTRUCTIONS, CRITERIA, paired_examples)
                 numeric = {"bad": 0, "good": 1}[prediction]
                 approach_predictions[approach].append(numeric)
                 writer.writerow(

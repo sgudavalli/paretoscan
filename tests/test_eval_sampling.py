@@ -1,5 +1,3 @@
-import pytest
-
 from paretoscan.eval_sampling import eval_row_ids, train_row_ids_excluding_eval
 
 

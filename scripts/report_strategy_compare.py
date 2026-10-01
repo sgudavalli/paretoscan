@@ -148,9 +148,7 @@ def main() -> None:
     catalog = load_master_catalog()
     all_runs = catalog.get("runs") or []
     by_strategy = {name: _rows_by_run_id(name, all_runs) for name in strategies}
-    common_ids = sorted(
-        set.intersection(*[set(by_strategy[s].keys()) for s in strategies])
-    )
+    common_ids = sorted(set.intersection(*[set(by_strategy[s].keys()) for s in strategies]))
     if not common_ids:
         raise SystemExit(
             "No shared run_id across strategies. Run each eval with the same --samples and --seed."

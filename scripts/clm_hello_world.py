@@ -82,7 +82,8 @@ def _print_embedding_fix() -> None:
     print(
         "\n   Start the local encoder (Option 2):\n"
         "     uv run --with transformers python scripts/clm_local_embed_server.py --port 8094\n"
-        "   Set CLM_EMB_URL if you use a different port (8090–8093 may be Docker on this machine).\n",
+        "   Set CLM_EMB_URL if you use a different port "
+        "(8090–8093 may be Docker on this machine).\n",
         flush=True,
     )
 
@@ -127,10 +128,12 @@ def step_clm_system_one() -> bool:
     if not healthy:
         err = proc.stderr.read() if proc.stderr else ""
         proc.kill()
-        print(f"   FAIL: clm-serve did not become healthy on {base}/health\n{err[:500]}", flush=True)
+        print(
+            f"   FAIL: clm-serve did not become healthy on {base}/health\n{err[:500]}", flush=True
+        )
         return False
     try:
-        from clm import CLMClient, Choice
+        from clm import Choice, CLMClient
 
         client = CLMClient(base_url=base)
         response = client.system_one(
@@ -161,7 +164,10 @@ def main() -> None:
     ok_clm = step_clm_system_one() if ok_emb else False
     print("\nSummary:", flush=True)
     print(f"  Qwen embeddings (4096-d): {'PASS' if ok_emb else 'FAIL'}", flush=True)
-    print(f"  CLM system_one:           {'PASS' if ok_clm else 'SKIP' if not ok_emb else 'FAIL'}", flush=True)
+    print(
+        f"  CLM system_one:           {'PASS' if ok_clm else 'SKIP' if not ok_emb else 'FAIL'}",
+        flush=True,
+    )
     if ok_emb and ok_clm:
         raise SystemExit(0)
     raise SystemExit(1 if not ok_emb else 2)

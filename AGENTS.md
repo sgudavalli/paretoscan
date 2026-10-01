@@ -88,6 +88,7 @@ When editing `abstract/`, keep claims aligned with **completed runs** in `catalo
 
 ## Agent reminders
 
+- **Cursor / Cloud Agents:** paste tasks from [experiments/CURSOR_TASK_TEMPLATE.md](./experiments/CURSOR_TASK_TEMPLATE.md). Cloud builds use [`.cursor/environment.json`](./.cursor/environment.json) (`uv sync`). Project rule: [`.cursor/rules/research-cloud-agents.mdc`](./.cursor/rules/research-cloud-agents.mdc). **Smoke runs: at most 10 rows** (`src/paretoscan/smoke_defaults.py`); agents must pass `--samples 10` (never 5000 or 0) when exercising `evaluate_*` / `train_*`.
 - **Default deliverable:** an experiment script + recorded run under `data/benchmark_runs/`, not a one-off CSV on the desktop.
 - Do not expand scope into unrelated ML research; stay aligned with **semantic queries in databases** and fair cross-strategy benchmarks.
 - **`abstract/`** is for paper text; **`data/benchmark_runs/`** is for numbers—keep them consistent.

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pyarrow.parquet as pq
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from sklearn.metrics import classification_report
 
 from paretoscan.benchmark_cost import run_cost_block
 from paretoscan.benchmark_workloads import (
@@ -92,8 +92,7 @@ def _iter_evaluation_rows(
     with sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True) as connection:
         for row_id in selected:
             label, title, review = connection.execute(
-                "SELECT label, title, customer_review FROM reviews "
-                "WHERE split='test' AND row_id=?",
+                "SELECT label, title, customer_review FROM reviews WHERE split='test' AND row_id=?",
                 (row_id,),
             ).fetchone()
             yield row_id, label, title, review
@@ -170,15 +169,11 @@ def main() -> None:
     if row_count == 0 or (args.samples and args.samples > row_count):
         parser.error(f"Requested {args.samples} samples; data contains {row_count} test rows")
     if parquet_path is not None:
-        selected = selected_row_ids(
-            row_count=row_count, sample_size=args.samples, seed=args.seed
-        )
+        selected = selected_row_ids(row_count=row_count, sample_size=args.samples, seed=args.seed)
     else:
         ids = list(range(row_count))
         selected = (
-            sorted(random.Random(args.seed).sample(ids, args.samples))
-            if args.samples
-            else ids
+            sorted(random.Random(args.seed).sample(ids, args.samples)) if args.samples else ids
         )
 
     spec = spec_from_eval_args(
@@ -223,9 +218,7 @@ def main() -> None:
         truth, predictions = [], []
         started = time.perf_counter()
         prediction_file = None if args.no_predictions else (output / "predictions.csv")
-        csv_context = (
-            open(prediction_file, "w", newline="") if prediction_file else nullcontext()
-        )
+        csv_context = open(prediction_file, "w", newline="") if prediction_file else nullcontext()
         with csv_context as file:
             writer = csv.writer(file) if file else None
             if writer:
@@ -326,10 +319,7 @@ def main() -> None:
     )
     print(f"Accuracy: {metrics['accuracy']:.4f}")
     if workload.num_classes <= 10:
-        print(
-            "Confusion matrix (actual rows / predicted columns): "
-            f"{metrics['confusion_matrix']}"
-        )
+        print(f"Confusion matrix (actual rows / predicted columns): {metrics['confusion_matrix']}")
     print(f"API usage: {metrics['typesafe_usage']}")
     print(f"Cost (USD): {metrics['cost']}")
     print(f"Elapsed: {elapsed:.2f}s")
