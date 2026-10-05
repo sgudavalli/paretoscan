@@ -1,5 +1,8 @@
 # How to run experiments and tests
 
+**Cloud OLAP (five engines):** [AGENTS.md](../AGENTS.md) Operations — not this runbook.  
+**Local Julia / proxy / CLM evals:** below.
+
 This repo has two different kinds of “tests”:
 
 | Kind | Purpose | Command |
@@ -11,7 +14,7 @@ Paper-oriented prose lives in **`abstract/`**. Numbers for the paper should come
 
 For directory layout and run-id naming, see [README.md](./README.md).
 
-For **cloud warehouse** benchmarks (BigQuery, Snowflake, Redshift, ClickHouse, Fabric, …) and apples-to-apples paper runs, see [OLAP_PAPER_RUNBOOK.md](./OLAP_PAPER_RUNBOOK.md).
+For **paper-scale** multi-engine OLAP (sample sizes, cost), see [OLAP_PAPER_RUNBOOK.md](./OLAP_PAPER_RUNBOOK.md) after [AGENTS.md](../AGENTS.md) gate + smoke.
 
 ---
 

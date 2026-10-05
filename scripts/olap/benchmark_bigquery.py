@@ -3,7 +3,7 @@
 Prerequisites:
   - Tables loaded in BigQuery with the same columns as local parquet.
   - For semantic pulls (strategy pull-julia): integer ``row_id`` (0-based parquet order).
-  - Auth: ``gcloud auth application-default login`` (no ``GOOGLE_APPLICATION_CREDENTIALS`` on laptop); see ``scripts/olap/README.md``.
+  - Auth: ADC + ``BIGQUERY_IMPERSONATE_SERVICE_ACCOUNT`` (``scripts/olap/AUTH_PROGRAMMATIC.md``).
 
 Examples:
   # One-time: .env with GOOGLE_APPLICATION_CREDENTIALS, BIGQUERY_PROJECT_ID, BIGQUERY_DATASET
@@ -39,6 +39,7 @@ from typing import Any
 
 from paretoscan.benchmark_bigquery import (
     check_bigquery_table,
+    create_bigquery_client,
     fetch_rows_by_row_id,
     local_manifest_row_count,
     pull_julia_table_slugs,
@@ -75,8 +76,8 @@ def _require_bigquery(dataset_slug: str) -> Any:
         raise SystemExit(
             "Install OLAP deps: uv sync --group olap  (google-cloud-bigquery)"
         ) from exc
-    load_repo_dotenv()
-    return bigquery.Client(project=resolve_table_ref(dataset_slug).project_id)
+    ref = resolve_table_ref(dataset_slug)
+    return create_bigquery_client(ref.project_id)
 
 
 def _run_s0(

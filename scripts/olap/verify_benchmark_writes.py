@@ -108,13 +108,13 @@ def verify_bigquery(slug: str, spot_ids: tuple[int, ...]) -> list[str]:
     try:
         from google.cloud import bigquery
 
-        from paretoscan.benchmark_bigquery import resolve_table_ref
+        from paretoscan.benchmark_bigquery import create_bigquery_client, resolve_table_ref
     except ImportError:
         return ["BigQuery: install uv sync --group olap"]
 
     table = resolve_table_ref(slug)
     workload = workload_for_slug(slug)
-    client = bigquery.Client(project=table.project_id)
+    client = create_bigquery_client(table.project_id)
     cols = ", ".join(workload.parquet_columns)
 
     fqn = table.backtick_fqn()

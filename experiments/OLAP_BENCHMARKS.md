@@ -1,8 +1,10 @@
 # OLAP engine benchmarks (BigQuery, Databricks, Redshift, Snowflake, …)
 
-ParetoScan compares **the same semantic-filter workload** across **execution strategies** (Julia, Jev, proxy, …) and eventually across **database engines**. Engine work is a separate axis from `julia-1` / `typesafe-ai` strategy folders.
+**Run benchmarks:** [AGENTS.md](../AGENTS.md) (Operations). **Terraform / loads:** [paretoscan-infra/AGENTS.md](../../paretoscan-infra/AGENTS.md).
 
-**Industry paper checklist (human runs):** [OLAP_PAPER_RUNBOOK.md](./OLAP_PAPER_RUNBOOK.md) — apples-to-apples workload spec, managed-cloud data landing, phases, and analysis outputs.
+ParetoScan compares **the same semantic-filter workload** across **execution strategies** (Julia, Jev, proxy, …) and across **database engines**. Engine work is a separate axis from `julia-1` / `typesafe-ai` strategy folders.
+
+**Industry paper checklist (human runs):** [OLAP_PAPER_RUNBOOK.md](./OLAP_PAPER_RUNBOOK.md) — workload spec, phases, analysis (not day-to-day ops).
 
 ## Infra is out of scope for this repo
 
@@ -10,7 +12,7 @@ ParetoScan compares **the same semantic-filter workload** across **execution str
 
 | Owned elsewhere (infra repo / runbooks) | Owned here (paretoscan) |
 |----------------------------------------|-------------------------|
-| GCP project, BQ dataset, tables, loads, service accounts | `scripts/olap/benchmark_bigquery_*.py` that **query** an existing table |
+| GCP project, BQ dataset, tables, loads, runner SA | `scripts/olap/benchmark_bigquery.py` |
 | Snowflake account, warehouse, stages, grants | Benchmark SQL + timing/metrics scripts |
 | Databricks workspace, clusters, Unity Catalog | Same pattern |
 | Redshift cluster, security groups, COPY from S3 | Same pattern |
@@ -38,8 +40,8 @@ Benchmark scripts should document **assumptions**, not implement setup:
 1. **Same workload** — prompts, labels, and row selection match `benchmark_workloads.py` + proxy parquet (or documented table schema). Do not invent a new task per engine.
 2. **Same read contract** — `src/paretoscan/olap_reads.py`: same **`seed` → `row_id` list** as local eval; fetch with **`WHERE row_id IN (...)`**. Subsets are slices of that list (e.g. positions 1–10 of a 100-id sample), not SQL ordering.
 3. **One script per engine (or engine family)** — `scripts/olap/benchmark_<engine>_<topic>.py` with module docstring: prerequisites, env vars, example command, where artifacts go.
-4. **Artifacts** — prefer the same shape as local runs where possible: timing, row count, optional sample of predictions; long-term home may be `data/benchmark_runs/<engine>-<strategy>/` or `data/benchmark_runs/olap/<engine>/` (pick one when the first engine lands; document here).
-5. **Credentials** — default **operator on laptop** (ADC, AWS SSO, Snowflake `externalbrowser`, Databricks `auth login`); non-secrets in `.env` from Terraform outputs. Service accounts / PATs only for CI. See [scripts/olap/README.md](../scripts/olap/README.md). Never commit keys or passwords.
+4. **Artifacts** — `data/benchmark_runs/olap-<engine>/runs/<run_id>/` (`run.json`, `metrics.json`, optional `predictions.csv`).
+5. **Credentials** — [scripts/olap/AUTH_PROGRAMMATIC.md](../scripts/olap/AUTH_PROGRAMMATIC.md); never commit secrets.
 6. **Agent smoke** — `LIMIT 10` rows, dry-run, or `--samples 10` equivalent; no full table scan unless the human prompt names a sample size and accepts cost.
 7. **Cost** — record documented $ or query billing metadata in run notes when the vendor exposes it (paper requirement in `AGENTS.md`).
 

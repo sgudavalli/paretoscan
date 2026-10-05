@@ -4,6 +4,7 @@ from paretoscan.benchmark_warehouse import (
     _is_snowflake_org_account_identifier,
     _normalize_row_keys,
     _normalize_snowflake_account,
+    _redshift_iam_auth_enabled,
     _resolve_snowflake_account,
     resolve_warehouse_target,
 )
@@ -36,6 +37,13 @@ def test_resolve_snowflake_target(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SNOWFLAKE_SCHEMA", "proxy_benchmark")
     ref = resolve_warehouse_target("snowflake", "amazon_polarity")
     assert ref.table_sql == "paretoscan.proxy_benchmark.amazon_polarity"
+
+
+def test_redshift_iam_auth_opt_in_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("REDSHIFT_IAM_AUTH", raising=False)
+    assert _redshift_iam_auth_enabled() is False
+    monkeypatch.setenv("REDSHIFT_IAM_AUTH", "true")
+    assert _redshift_iam_auth_enabled() is True
 
 
 def test_resolve_databricks_target(monkeypatch: pytest.MonkeyPatch) -> None:

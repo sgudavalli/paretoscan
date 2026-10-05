@@ -10,7 +10,7 @@ ParetoScan is a **lab**: many one-off experiments, not one app. Pick an **archet
 |-----------|-----------|---------------------|-----------|------------------------------|
 | **A. API eval (Jev / TypeSafe)** | Script + run N labeled rows via API | `evaluate_typesafe.py`, `download_proxy_benchmark_datasets.py` | `data/benchmark_runs/typesafe-ai/...` | **10 rows** + `TYPESAFE_API_KEY`; you run **1000** locally |
 | **B. Local open weights (HF)** | Download weights + eval script | `evaluate_julia.py`, `julia_filter.py`, `data/Julia-1/` | `data/benchmark_runs/julia-1/...` | **10 rows** if weights exist; full download often **you** or local agent |
-| **C. Proxy LR** | Train **or** eval trained proxy | Training may be **external repo** ([TRAINING_BOUNDARY.md](./TRAINING_BOUNDARY.md)); here: `evaluate_proxy_lr.py`, `--model-dir` | `data/proxy_models/...` + `benchmark_runs/proxy-lr/...` | In-repo train smoke **10/10** only if training stays here; else eval-only |
+| **C. Proxy LR** | Train **or** eval trained proxy | Training in **`paretoscan-train`**; here: `evaluate_proxy_lr.py`, `--model-dir` | `data/proxy_models/...` + `benchmark_runs/proxy-lr/...` | Eval-only in this repo unless user asks for train |
 | **D. Other local stack (CLM, LM Studio, OpenRouter)** | Wire model + `evaluate_*.py` pattern | Matching `evaluate_*.py` + filter in `src/` | `data/benchmark_runs/<strategy>/...` | **10 rows**; LM Studio = **local Mac only** |
 | **F. OLAP engine** (BQ, Databricks, Redshift, Snowflake, …) | Load table + SQL semantic predicate + benchmark | `experiments/OLAP_BENCHMARKS.md`; `scripts/olap/benchmark_<engine>_*.py` | `data/benchmark_runs/` (convention TBD per first engine) | Agent: **scaffold + smoke LIMIT 10**; full load/query = **you**, local creds |
 
@@ -111,7 +111,7 @@ Agent verify: --samples 10 --seed 42 only. Weight download may require HF_TOKEN 
 
 ### C — Proxy LR (train in-repo OR eval-only)
 
-See TRAINING_BOUNDARY.md. If training is external, do **not** change train_proxy_lr here — only evaluate + `--model-dir`.
+Training lives in **paretoscan-train**; here only evaluate + `--model-dir` unless the user overrides.
 
 ```
 Archetype C. Mode: [train-here | eval-only].

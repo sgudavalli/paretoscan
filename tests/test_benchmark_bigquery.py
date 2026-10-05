@@ -6,11 +6,25 @@ import pytest
 
 from paretoscan.benchmark_bigquery import (
     BigQueryTableRef,
+    impersonate_service_account_email,
     pull_julia_table_slugs,
     read_columns_for_table_slug,
     resolve_table_ref,
 )
 from paretoscan.proxy_benchmark_datasets import olap_warehouse_table_slugs
+
+
+def test_impersonate_service_account_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GOOGLE_IMPERSONATE_SERVICE_ACCOUNT", raising=False)
+    monkeypatch.delenv("BIGQUERY_IMPERSONATE_SERVICE_ACCOUNT", raising=False)
+    assert impersonate_service_account_email() is None
+    monkeypatch.setenv(
+        "BIGQUERY_IMPERSONATE_SERVICE_ACCOUNT",
+        "runner@proj.iam.gserviceaccount.com",
+    )
+    assert impersonate_service_account_email() == "runner@proj.iam.gserviceaccount.com"
+    monkeypatch.setenv("GOOGLE_IMPERSONATE_SERVICE_ACCOUNT", "other@proj.iam.gserviceaccount.com")
+    assert impersonate_service_account_email() == "runner@proj.iam.gserviceaccount.com"
 
 
 def test_resolve_table_ref_from_env(monkeypatch: pytest.MonkeyPatch) -> None:

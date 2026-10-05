@@ -1,5 +1,7 @@
 # Experiment runs (scale to 100s of jobs)
 
+**OLAP / Terraform / `.env`:** [AGENTS.md](../AGENTS.md) and [paretoscan-infra/AGENTS.md](../../paretoscan-infra/AGENTS.md). This file is **`benchmark_runs/` layout** only.
+
 All **outputs** from benchmark scripts go under **`data/benchmark_runs/`** (git-ignored).
 **Inputs** (datasets) stay under **`data/proxy_benchmark/`** and **`data/Julia-1/`**.
 

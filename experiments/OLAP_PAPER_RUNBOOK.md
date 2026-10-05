@@ -2,7 +2,7 @@
 
 Human checklist for **multi-engine** ParetoScan experiments aimed at an **industry / experiments-track** paper: same workload, same labels, same sampling—then report **accuracy, latency, and cost** when **semantic SQL** uses language models (or controlled baselines) inside each warehouse.
 
-**Related:** engine script conventions [OLAP_BENCHMARKS.md](./OLAP_BENCHMARKS.md); local strategy evals [RUNBOOK.md](./RUNBOOK.md); run artifacts [README.md](./README.md). Provisioning tables and cloud accounts lives in **`paretoscan-infra`** (not this repo).
+**Configured clients (gate + smoke):** [AGENTS.md](../AGENTS.md). **Infra / loads:** [paretoscan-infra/AGENTS.md](../../paretoscan-infra/AGENTS.md). **Design:** [OLAP_BENCHMARKS.md](./OLAP_BENCHMARKS.md); local evals [RUNBOOK.md](./RUNBOOK.md); artifacts [README.md](./README.md).
 
 **Workload spec id for paper v1:** `paretoscan-olap-v1` (cite this in every `run.json` once OLAP benchmark scripts exist).
 
@@ -90,17 +90,17 @@ Same **logical predicate** per cell where the engine allows it:
 
 ---
 
-## 3. Implementation tasks (this repo)
+## 3. Implementation status (this repo)
 
-OLAP `scripts/olap/benchmark_<engine>_*.py` are **planned** ([OLAP_BENCHMARKS.md](./OLAP_BENCHMARKS.md)). Before main runs:
+Live clients: `scripts/olap/benchmark_bigquery.py`, `benchmark_warehouse.py <engine>`, `run_all_olap_smoke.sh` ([OLAP_BENCHMARKS.md](./OLAP_BENCHMARKS.md)).
 
-- [ ] **3.1** Workload manifest (YAML/JSON under `experiments/` or `data/`) listing datasets, `n`, `seed`, SQL templates, strategies—single source of truth for `paretoscan-olap-v1`.
-- [ ] **3.2** Shared result schema: timing fields, cost fields, `workload_spec_id`, engine, strategy, table FQN, model ids.
-- [ ] **3.3** One script per engine family; module docstring: env vars, example command, artifact path; CI smoke **10 rows** or mocked client.
-- [ ] **3.4** Per-engine UDF / remote function deployment checklist (track outside git if needed).
-- [ ] **3.5** Predictions file for sampled `row_id`s so F1 can be recomputed across engines.
+- [x] **3.3** Per-engine scripts, `--setup-check`, S0 smoke (`--samples 10` for agents).
+- [x] **3.2** (partial) `metrics.json` with timing, `workload_spec_id`, engine, table ref.
+- [ ] **3.1** Workload manifest YAML/JSON as single source beyond `benchmark_workloads.py`.
+- [ ] **3.4** Per-engine semantic UDF / vendor AI SQL deployment checklist.
+- [ ] **3.5** Cross-engine predictions file for F1 recomputation on same `row_id`s.
 
-**Artifact home (pick when first engine lands):** `data/benchmark_runs/olap/<engine>/runs/<run_id>/` and refresh a strategy-level `index.json`; merge into `catalog.json` via `list_experiment_runs.py --refresh-all`.
+**Artifacts:** `data/benchmark_runs/olap-<engine>/runs/<run_id>/`. Ops: [AGENTS.md](../AGENTS.md).
 
 ---
 
@@ -108,9 +108,9 @@ OLAP `scripts/olap/benchmark_<engine>_*.py` are **planned** ([OLAP_BENCHMARKS.md
 
 ### GCP (BigQuery) — commands
 
-**Warehouse reload (after local parquets + `metadata.json`):** in sibling repo **paretoscan-infra**, follow `OLAP_WAREHOUSE_RELOAD.md` (`scripts/sync_proxy_benchmark_to_s3.sh` → GCS mirror → load SQL → smoke tests).
+**Warehouse reload:** **paretoscan-infra** [BENCHMARK_LOAD.md](../../paretoscan-infra/BENCHMARK_LOAD.md) (S3 sync → GCS mirror → load SQL → verify).
 
-One-time: `uv sync --group olap`, configure per-engine auth in `paretoscan/.env` ([scripts/olap/README.md](../scripts/olap/README.md) — BigQuery ADC, Snowflake PAT + network policy, etc.). Gate each engine: `--setup-check` on `amazon_polarity`.
+One-time: follow [AGENTS.md](../AGENTS.md) (`.env`, `uv sync --group olap`, logins). Gate each engine: `--setup-check` on `amazon_polarity`.
 
 ```bash
 # Gate before timed runs

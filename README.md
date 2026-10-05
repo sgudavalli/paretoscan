@@ -3,7 +3,7 @@
 Research/experimentation project managed with [uv](https://docs.astral.sh/uv/).
 
 See [CODING_STANDARDS.md](./CODING_STANDARDS.md) for how work here is
-organized. **How to run benchmarks and pytest:** [experiments/RUNBOOK.md](./experiments/RUNBOOK.md).
+organized. **Agents / OLAP runs (start here):** [AGENTS.md](./AGENTS.md). **Local Julia/proxy evals:** [experiments/RUNBOOK.md](./experiments/RUNBOOK.md).
 
 ## Quick start
 

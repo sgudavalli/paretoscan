@@ -56,6 +56,39 @@ def resolve_table_ref(dataset_slug: str) -> BigQueryTableRef:
     return BigQueryTableRef(project, dataset, dataset_slug)
 
 
+_CLOUD_PLATFORM_SCOPE = ("https://www.googleapis.com/auth/cloud-platform",)
+
+
+def impersonate_service_account_email() -> str | None:
+    """Service account to impersonate when org policy blocks JSON keys."""
+    load_repo_dotenv()
+    for key in ("BIGQUERY_IMPERSONATE_SERVICE_ACCOUNT", "GOOGLE_IMPERSONATE_SERVICE_ACCOUNT"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    return None
+
+
+def create_bigquery_client(project_id: str) -> Any:
+    """BigQuery client using ADC, optional SA impersonation, or GOOGLE_APPLICATION_CREDENTIALS."""
+    from google.cloud import bigquery
+
+    target_sa = impersonate_service_account_email()
+    if not target_sa:
+        return bigquery.Client(project=project_id)
+
+    import google.auth
+    from google.auth.impersonated_credentials import Credentials as ImpersonatedCredentials
+
+    source_credentials, _ = google.auth.default(scopes=_CLOUD_PLATFORM_SCOPE)
+    credentials = ImpersonatedCredentials(
+        source_credentials=source_credentials,
+        target_principal=target_sa,
+        target_scopes=list(_CLOUD_PLATFORM_SCOPE),
+    )
+    return bigquery.Client(project=project_id, credentials=credentials)
+
+
 def local_manifest_row_count(dataset_slug: str) -> int | None:
     manifest_path = DATA_ROOT / dataset_slug / "manifest.json"
     if manifest_path.is_file():

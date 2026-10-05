@@ -1,6 +1,6 @@
 """OLAP S0 benchmarks for Snowflake, Redshift, Databricks, ClickHouse (paretoscan-olap-v1).
 
-Auth: see ``scripts/olap/README.md`` (Snowflake PAT + network policy recommended).
+Auth: ``scripts/olap/AUTH_PROGRAMMATIC.md``.
 
 Examples:
   uv run --group olap python scripts/olap/benchmark_warehouse.py snowflake \\

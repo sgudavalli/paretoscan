@@ -31,7 +31,7 @@ def _env(name: str, *, required: bool = True, default: str = "") -> str:
     load_repo_dotenv()
     value = os.environ.get(name, default).strip()
     if required and not value:
-        raise ValueError(f"Set {name} in .env (see .env.example and scripts/olap/README.md)")
+        raise ValueError(f"Set {name} in .env (see .env.example and scripts/olap/AUTH_PROGRAMMATIC.md)")
     return value
 
 
@@ -180,20 +180,80 @@ def _snowflake_query_fn() -> QueryFn:
     return run
 
 
+def _redshift_iam_auth_enabled() -> bool:
+    """IAM only when explicitly enabled (programmatic runner role or laptop SSO)."""
+    flag = os.environ.get("REDSHIFT_IAM_AUTH", "").strip().lower()
+    return flag in ("1", "true", "yes", "on")
+
+
+def _verify_aws_sso_session(*, profile: str, region: str) -> None:
+    """Fail fast with a clear message when SSO credentials are missing or expired."""
+    import boto3
+    from botocore.exceptions import ClientError, NoCredentialsError
+
+    try:
+        session = boto3.Session(profile_name=profile or None, region_name=region)
+        session.client("sts").get_caller_identity()
+    except NoCredentialsError as exc:
+        raise ValueError(
+            "No AWS credentials. Run: aws sso login --profile "
+            f"{profile or '<your-profile>'}  (set AWS_PROFILE in .env)"
+        ) from exc
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code in ("ForbiddenException", "UnauthorizedException", "ExpiredToken"):
+            raise ValueError(
+                "AWS SSO session invalid or expired. Run:\n"
+                f"  aws sso login --profile {profile or 'YOUR_PROFILE'}\n"
+                "Then: aws sts get-caller-identity\n"
+                "Or use native Redshift auth: REDSHIFT_IAM_AUTH=false and REDSHIFT_PASSWORD "
+                "(see scripts/olap/AUTH_PROGRAMMATIC.md — Redshift password path)."
+            ) from exc
+        raise
+
+
 def _redshift_query_fn() -> QueryFn:
     import redshift_connector
 
-    password = os.environ.get("REDSHIFT_PASSWORD", "").strip()
-    if not password:
-        raise ValueError("Set REDSHIFT_PASSWORD in .env (benchmark DB user from Terraform)")
-
-    conn = redshift_connector.connect(
-        host=_env("REDSHIFT_HOST"),
-        port=int(_env("REDSHIFT_PORT", default="5439", required=False) or "5439"),
-        database=_env("REDSHIFT_DATABASE"),
-        user=_env("REDSHIFT_USER"),
-        password=password,
+    load_repo_dotenv()
+    host = _env("REDSHIFT_HOST")
+    port = int(_env("REDSHIFT_PORT", default="5439", required=False) or "5439")
+    database = _env("REDSHIFT_DATABASE")
+    region = (
+        os.environ.get("AWS_REGION", "").strip()
+        or os.environ.get("AWS_DEFAULT_REGION", "").strip()
+        or "us-east-2"
     )
+    profile = os.environ.get("AWS_PROFILE", "").strip()
+    password = os.environ.get("REDSHIFT_PASSWORD", "").strip()
+    db_user = os.environ.get("REDSHIFT_USER", "").strip()
+
+    connect_kwargs: dict[str, Any] = {
+        "host": host,
+        "port": port,
+        "database": database,
+        "region": region,
+    }
+    if profile:
+        connect_kwargs["profile"] = profile
+
+    if _redshift_iam_auth_enabled():
+        _verify_aws_sso_session(profile=profile, region=region)
+        connect_kwargs["iam"] = True
+        if db_user:
+            connect_kwargs["user"] = db_user
+    elif password:
+        if not db_user:
+            raise ValueError("Set REDSHIFT_USER when using REDSHIFT_PASSWORD")
+        connect_kwargs["user"] = db_user
+        connect_kwargs["password"] = password
+    else:
+        raise ValueError(
+            "Set REDSHIFT_PASSWORD for native auth, or REDSHIFT_IAM_AUTH=true after "
+            "use REDSHIFT_PASSWORD with REDSHIFT_IAM_AUTH=false (AUTH_PROGRAMMATIC.md)"
+        )
+
+    conn = redshift_connector.connect(**connect_kwargs)
 
     def run(sql: str) -> list[dict[str, Any]]:
         cur = conn.cursor()
