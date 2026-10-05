@@ -10,7 +10,7 @@ Read this file first in a new session to understand **why this repo exists** and
 
 **Do not confuse:** `data/` = datasets, model weights, and **measured runs**; `abstract/` = **writing**; `src/` + `scripts/` = **how we produce runs**. Operational steps: [experiments/RUNBOOK.md](./experiments/RUNBOOK.md).
 
-**Out of scope here:** cloud **infrastructure** (provisioning BigQuery/Snowflake/Databricks/Redshift, IAM, Terraform, bulk load into warehouses). That belongs in a **separate infra repo**; this repo only ships **benchmark scripts** that assume tables and credentials already exist ([experiments/OLAP_BENCHMARKS.md](./experiments/OLAP_BENCHMARKS.md)).
+**Out of scope here:** cloud **infrastructure** (provisioning BigQuery/Snowflake/Databricks/Redshift, IAM, Terraform, bulk load into warehouses). That belongs in a **separate infra repo**; this repo only ships **benchmark scripts** that assume tables and credentials already exist ([experiments/OLAP_BENCHMARKS.md](./experiments/OLAP_BENCHMARKS.md)). Human paper runs: [experiments/OLAP_PAPER_RUNBOOK.md](./experiments/OLAP_PAPER_RUNBOOK.md).
 
 **Sibling repos (scale):** **`paretoscan-infra`** (Terraform, warehouses), **`paretoscan-training`** (weights + training), **`paretoscan`** (benchmarks only). Overview: [experiments/MULTI_REPO_ARCHITECTURE.md](./experiments/MULTI_REPO_ARCHITECTURE.md). Training detail: [experiments/TRAINING_BOUNDARY.md](./experiments/TRAINING_BOUNDARY.md).
 
@@ -43,13 +43,13 @@ Treat each as a **strategy** with a common interface (same query intent, same gr
 5. **Model cascading** — ordered stages with early exit (e.g. rules → proxy → Julia → LLM); report stage hit rates and total cost/latency.
 6. **Engine-native semantic paths** — vendor features (Snowflake Cortex, Databricks AI functions, BigQuery remote functions / ML, etc.); include data movement and **dollar cost**, not inference ms alone.
 
-Prompting variants (zero-shot vs few-shot) are an axis on top of a strategy, not a separate engine—see `julia_few_shot.py` and `scripts/compare_julia.py`.
+Prompting variants (zero-shot vs few-shot) are an axis on top of a strategy, not a separate engine—see `julia_few_shot.py` and `scripts/eval/compare_julia.py`.
 
 ## Metrics reviewers expect
 
 - **Latency:** p50/p95 wall clock vs table size and selectivity.
 - **Cost:** $ per query or per 1M rows where cloud/API applies.
-- **Quality:** precision, recall, F1 vs held-out labels (pattern: `scripts/evaluate_julia.py` → `data/benchmark_runs/julia-1/<run_id>/metrics.json`).
+- **Quality:** precision, recall, F1 vs held-out labels (pattern: `scripts/eval/evaluate_julia.py` → `data/benchmark_runs/julia-1/<run_id>/metrics.json`).
 - **Operational:** cold start, concurrency, failure policy (this repo’s SQL UDF path fails the query on inference errors; NULL input → NULL without inference).
 
 Keep **workload, predicate definition, and labels** fixed across strategies so the contribution is **execution methodology**, not dataset novelty.
@@ -62,8 +62,8 @@ Keep **workload, predicate definition, and labels** fixed across strategies so t
 | Julia UDF + Python API | `src/paretoscan/julia_filter.py` — `sem_filter` |
 | Few-shot variant | `src/paretoscan/julia_few_shot.py` |
 | Run layout + strategy taxonomy | `src/paretoscan/experiment_runs.py`, `src/paretoscan/strategy_registry.py` — **`model_taxonomy`** (System One vs decision model) on each run |
-| Proxy-benchmark datasets | `data/proxy_benchmark/` via `scripts/download_proxy_benchmark_datasets.py` |
-| Julia / TypeSafe / CLM eval | `scripts/evaluate_julia.py`, `scripts/evaluate_typesafe.py`, `scripts/evaluate_clm.py`, `scripts/compare_julia.py`, `scripts/list_experiment_runs.py` |
+| Proxy-benchmark datasets | `data/proxy_benchmark/` via `scripts/data/download_proxy_benchmark_datasets.py` |
+| Julia / TypeSafe / CLM eval | `scripts/eval/evaluate_julia.py`, `scripts/eval/evaluate_typesafe.py`, `scripts/eval/evaluate_clm.py`, `scripts/eval/compare_julia.py`, `scripts/catalog/list_experiment_runs.py` |
 | Paper prose & venues | **`abstract/`** — contributor abstract, venue fit (`abstract/astar-venues-semantic-queries.md`); help edit, don’t run as code |
 
 **Not built yet:** multi-engine adapters, proxy/cascade **strategies** in code, cloud **dollar** accounting on real bills.
@@ -73,7 +73,7 @@ Keep **workload, predicate definition, and labels** fixed across strategies so t
 When adding features, prefer:
 
 - `src/paretoscan/strategies/` — shared predicate runner: inputs batch → labels + stats.
-- `scripts/benchmark_<engine>.py` — same query templates; engine-specific UDF registration; **always** write into `data/benchmark_runs/<strategy>/runs/<run_id>/` and refresh indexes.
+- `scripts/olap/benchmark_<engine>.py` — same query templates; engine-specific UDF registration; **always** write into `data/benchmark_runs/<strategy>/runs/<run_id>/` and refresh indexes.
 - `data/benchmark_runs/` — canonical experiment record (see `experiments/README.md`); strategies include **`julia-1`**, **`typesafe-ai`**, and **`contrastive-lm`**.
 
 Next practical milestones: **ClickHouse UDF parity** for `sem_filter`, **minimal proxy cascade on SQLite**, then cloud engines with identical workloads—each new strategy is a new folder under `benchmark_runs/`, same artifact shape, comparable rows in `catalog.json`.

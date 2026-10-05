@@ -1,6 +1,6 @@
 """Filter sample customer reviews with Julia-1 in SQLite; no Kanban task.
 
-Run: uv run python scripts/julia_reviews_sql.py
+Run: uv run python scripts/demos/julia_reviews_sql.py
 Uses an in-memory sample table, CPU inference, and the checkpoint in data/Julia-1.
 """
 

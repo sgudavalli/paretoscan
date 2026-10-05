@@ -148,9 +148,14 @@ paretoscan/
 ├── src/
 │   └── paretoscan/ # reusable importable code (helpers used by scripts)
 ├── scripts/
-│   ├── <task-id>-<topic-slug>.py         # the experiment/replication script
-│   ├── <task-id>-<topic-slug>.out.txt    # committed console output
-│   └── <task-id>-<topic-slug>.png        # committed plot, if any
+│   ├── README.md                         # folder roles (data/, eval/, olap/, …)
+│   ├── data/                             # dataset download / prep
+│   ├── eval/                             # strategy benchmark scripts
+│   ├── olap/                             # warehouse benchmark clients
+│   ├── catalog/                          # runs index, plots, clean
+│   ├── orchestration/                    # multi-step pilots
+│   ├── demos/                            # smoke / lab scripts
+│   └── smoke/                            # optional committed .out.txt
 ├── tests/                  # pytest tests for anything in src/
 └── data/                   # git-ignored; local datasets/artifacts only
 ```
@@ -162,7 +167,7 @@ Every task-generated PR should, before being opened:
 2. Pass `uv run pytest` cleanly — with no network calls or real data
    downloads inside any test (see Testing standards above).
 3. If it adds/changes a script, have been executed end-to-end with
-   `uv run python scripts/<task-id>-<topic-slug>.py` and its console
+   `uv run python scripts/<folder>/<task-id>-<topic-slug>.py` and its console
    output (and any plot) committed alongside it — running the script
    yourself must not be required to see the result.
 4. Name the script `<task-id>-<topic-slug>.py` so it traces back to the

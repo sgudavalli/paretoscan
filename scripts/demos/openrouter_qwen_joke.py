@@ -1,7 +1,7 @@
 """Request one short joke via OpenRouter (hello-world test; not ParetoScan research).
 
 Requires OPENROUTER_API_KEY in .env. Model id from OPENROUTER_MODEL (see .env.example).
-Run: uv run python scripts/openrouter_qwen_joke.py
+Run: uv run python scripts/demos/openrouter_qwen_joke.py
 """
 
 import json

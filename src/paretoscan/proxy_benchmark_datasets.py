@@ -24,6 +24,15 @@ from datasets import Dataset, concatenate_datasets, load_dataset
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT = REPO_ROOT / "data" / "proxy_benchmark"
 
+# OLAP benchmark row identity (parquet + warehouse tables).
+WORKLOAD_SPEC_ID = "paretoscan-olap-v1"
+
+_SPAM_EMAIL_WAREHOUSE_TABLES = (
+    {"warehouse_table": "spam_email_test_1115", "parquet": "test_1115.parquet"},
+    {"warehouse_table": "spam_email_full", "parquet": "full.parquet"},
+    {"warehouse_table": "spam_email_replicated_100k", "parquet": "replicated_100k.parquet"},
+)
+
 # Provenance tags for ``DatasetSpec.tags`` (benchmark suites, papers, etc.).
 TAG_PROXY_APPROXIMATION_PAPER = "proxy_approximation_paper"
 _PROXY_APPROXIMATION_PAPER_TAGS = (TAG_PROXY_APPROXIMATION_PAPER,)
@@ -66,11 +75,34 @@ class DatasetSpec:
     tags: tuple[str, ...] = ()
 
 
+def _table_with_row_id(table: pa.Table) -> pa.Table:
+    """First column ``row_id``: 0..num_rows-1 in table order (paretoscan-olap-v1)."""
+    n = table.num_rows
+    row_id = pa.array(range(n), type=pa.int64())
+    if "row_id" in table.column_names:
+        without = table.drop(["row_id"])
+        return without.add_column(0, pa.field("row_id", pa.int64()), row_id)
+    return table.add_column(0, pa.field("row_id", pa.int64()), row_id)
+
+
 def _write_parquet(rows: Iterable[dict[str, Any]], path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
-    table = pa.Table.from_pylist(list(rows))
+    table = _table_with_row_id(pa.Table.from_pylist(list(rows)))
     pq.write_table(table, path)
     return table.num_rows
+
+
+def _hf_dataset_to_arrow_table(dataset: Dataset) -> pa.Table:
+    """Arrow table from a materialized Hugging Face ``Dataset`` (datasets 5.x)."""
+    to_arrow = getattr(dataset, "to_arrow", None)
+    if callable(to_arrow):
+        return to_arrow()
+    data = getattr(dataset, "data", None)
+    if data is not None and hasattr(data, "table"):
+        return data.table
+    raise TypeError(
+        f"Cannot export {type(dataset).__name__} to Arrow (use a non-streaming Dataset)"
+    )
 
 
 def _save_hf_dataset(
@@ -80,8 +112,10 @@ def _save_hf_dataset(
     filename: str = "data.parquet",
 ) -> dict[str, Any]:
     path = out_dir / filename
-    dataset.to_parquet(path)
-    return {"path": str(path), "rows": dataset.num_rows}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    table = _table_with_row_id(_hf_dataset_to_arrow_table(dataset))
+    pq.write_table(table, path)
+    return {"path": str(path), "rows": table.num_rows}
 
 
 def _kaggle_zip_bytes(ref: str) -> bytes:
@@ -337,6 +371,136 @@ REGISTRY: dict[str, DatasetSpec] = {
 }
 
 
+def _parquet_artifacts_in_dir(out_dir: Path) -> list[dict[str, Any]]:
+    artifacts: list[dict[str, Any]] = []
+    for path in sorted(out_dir.glob("*.parquet")):
+        file_meta = pq.ParquetFile(path).metadata
+        names = list(pq.read_schema(path).names)
+        rows = file_meta.num_rows
+        artifacts.append(
+            {
+                "relative_path": path.name,
+                "rows": rows,
+                "columns": names,
+                "row_id": {
+                    "column": "row_id",
+                    "in_parquet": bool(names and names[0] == "row_id"),
+                    "min": 0 if rows else None,
+                    "max": rows - 1 if rows else None,
+                },
+            }
+        )
+    return artifacts
+
+
+def attach_olap_row_id_metadata(meta: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+    """Add workload_spec, row_id contract, and parquet_artifacts to a dataset manifest."""
+    artifacts = _parquet_artifacts_in_dir(out_dir)
+    slug = meta.get("slug", out_dir.name)
+    meta["workload_spec"] = WORKLOAD_SPEC_ID
+    meta["warehouse_table"] = slug
+    from paretoscan.olap_reads import read_contract_metadata
+
+    meta["row_id"] = {
+        "column": "row_id",
+        "dtype": "int64",
+        "in_parquet": True,
+        "semantics": (
+            "Zero-based index in single-file parquet read order; "
+            "OLAP loads must preserve values (no ROW_NUMBER in warehouse SQL)."
+        ),
+    }
+    meta["olap_read_contract"] = read_contract_metadata()
+    meta["parquet_artifacts"] = artifacts
+    if slug == "spam_email":
+        meta["warehouse_tables"] = list(_SPAM_EMAIL_WAREHOUSE_TABLES)
+        meta.pop("warehouse_table", None)
+    primary = next((a for a in artifacts if a["relative_path"] == "data.parquet"), None)
+    if primary is not None:
+        meta.setdefault("rows", primary["rows"])
+    redshift_variant = out_dir / "data_redshift.parquet"
+    if redshift_variant.is_file():
+        rs_meta = pq.ParquetFile(redshift_variant).metadata
+        rs_names = list(pq.read_schema(redshift_variant).names)
+        meta["redshift_parquet"] = {
+            "relative_path": "data_redshift.parquet",
+            "rows": rs_meta.num_rows,
+            "columns": rs_names,
+            "row_id": {
+                "column": "row_id",
+                "in_parquet": bool(rs_names and rs_names[0] == "row_id"),
+            },
+            "note": "Redshift COPY for amazon_reviews_10k only; same row_id as data.parquet.",
+        }
+    return meta
+
+
+def write_proxy_benchmark_metadata(downloaded: list[dict[str, Any]]) -> Path:
+    """Repo-wide OLAP feed index: ``data/proxy_benchmark/metadata.json``."""
+    path = DATA_ROOT / "metadata.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    datasets: dict[str, Any] = {}
+    for meta in downloaded:
+        slug = meta["slug"]
+        entry: dict[str, Any] = {
+            "manifest": f"{slug}/manifest.json",
+            "workload_spec": meta.get("workload_spec", WORKLOAD_SPEC_ID),
+            "row_id": meta.get("row_id"),
+            "parquet_artifacts": meta.get("parquet_artifacts"),
+        }
+        if meta.get("warehouse_tables"):
+            entry["warehouse_tables"] = meta["warehouse_tables"]
+        else:
+            entry["warehouse_table"] = meta.get("warehouse_table", slug)
+        if meta.get("redshift_parquet"):
+            entry["redshift_parquet"] = meta["redshift_parquet"]
+        entry["rows"] = meta.get("rows") or meta.get("full_rows")
+        datasets[slug] = entry
+    payload = {
+        "workload_spec": WORKLOAD_SPEC_ID,
+        "s3_prefix": "paretoscan/proxy_benchmark/",
+        "row_id": {
+            "column": "row_id",
+            "dtype": "int64",
+            "in_parquet": True,
+            "warehouse": "First column on every loaded OLAP table; values copied from parquet.",
+        },
+        "datasets": datasets,
+    }
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def refresh_olap_metadata(slugs: Iterable[str] | None = None) -> list[dict[str, Any]]:
+    """Rewrite manifest.json (+ repo metadata.json) from on-disk parquets (no HF re-download)."""
+    targets = list(slugs) if slugs is not None else list(REGISTRY)
+    refreshed: list[dict[str, Any]] = []
+    for slug in targets:
+        if slug not in REGISTRY:
+            raise KeyError(f"Unknown dataset slug: {slug}")
+        spec = REGISTRY[slug]
+        out_dir = DATA_ROOT / slug
+        manifest_path = out_dir / "manifest.json"
+        if manifest_path.is_file():
+            meta = json.loads(manifest_path.read_text(encoding="utf-8"))
+        else:
+            meta = {
+                "slug": slug,
+                "title": spec.title,
+                "paper_rows": spec.paper_rows,
+                "source": spec.source,
+                "tags": list(spec.tags),
+                "output_dir": str(out_dir),
+            }
+        meta["slug"] = slug
+        meta = attach_olap_row_id_metadata(meta, out_dir)
+        manifest_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        refreshed.append(meta)
+    if refreshed:
+        write_proxy_benchmark_metadata(refreshed)
+    return refreshed
+
+
 def download_one(slug: str, base_dir: Path | None = None) -> dict[str, Any]:
     if slug not in REGISTRY:
         raise KeyError(f"Unknown dataset slug: {slug}")
@@ -354,9 +518,25 @@ def download_one(slug: str, base_dir: Path | None = None) -> dict[str, Any]:
             "output_dir": str(out_dir),
         }
     )
+    meta = attach_olap_row_id_metadata(meta, out_dir)
     manifest = out_dir / "manifest.json"
     manifest.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return meta
+
+
+def olap_warehouse_table_slugs() -> tuple[str, ...]:
+    """BQ/warehouse table ids: registry slugs plus spam_email variant tables."""
+    slugs = set(REGISTRY)
+    for entry in _SPAM_EMAIL_WAREHOUSE_TABLES:
+        slugs.add(entry["warehouse_table"])
+    return tuple(sorted(slugs))
+
+
+def parquet_path_for_olap_slug(slug: str) -> Path:
+    for entry in _SPAM_EMAIL_WAREHOUSE_TABLES:
+        if entry["warehouse_table"] == slug:
+            return DATA_ROOT / "spam_email" / entry["parquet"]
+    return DATA_ROOT / slug / "data.parquet"
 
 
 def list_datasets(*, tag: str | None = None) -> list[DatasetSpec]:

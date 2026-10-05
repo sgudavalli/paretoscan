@@ -1,9 +1,9 @@
 """Download SIGMOD proxy-benchmark classification datasets (Chung et al., Table 3).
 
 Run:
-  uv run python scripts/download_proxy_benchmark_datasets.py --list
-  uv run python scripts/download_proxy_benchmark_datasets.py --all
-  uv run python scripts/download_proxy_benchmark_datasets.py --only spam_email,bbc_news
+  uv run python scripts/data/download_proxy_benchmark_datasets.py --list
+  uv run python scripts/data/download_proxy_benchmark_datasets.py --all
+  uv run python scripts/data/download_proxy_benchmark_datasets.py --only spam_email,bbc_news
 
 Artifacts: data/proxy_benchmark/<slug>/ (git-ignored). Mental health (SWMH) needs HF_TOKEN
 in the environment or in a git-ignored ``.env`` at the repo root.
@@ -22,6 +22,8 @@ from paretoscan.proxy_benchmark_datasets import (
     known_dataset_tags,
     list_datasets,
     load_repo_dotenv,
+    refresh_olap_metadata,
+    write_proxy_benchmark_metadata,
 )
 
 
@@ -55,7 +57,27 @@ def main() -> None:
         default="mental_health",
         help="Comma-separated slugs to skip with --all (default: mental_health).",
     )
+    parser.add_argument(
+        "--refresh-metadata",
+        action="store_true",
+        help="Rewrite manifest.json + data/proxy_benchmark/metadata.json from existing parquets.",
+    )
     args = parser.parse_args()
+
+    if args.refresh_metadata:
+        if args.all:
+            skip = {x.strip() for x in args.skip.split(",") if x.strip()}
+            slugs = [s for s in REGISTRY if s not in skip]
+        elif args.only:
+            slugs = [s.strip() for s in args.only.split(",") if s.strip()]
+        else:
+            slugs = list(REGISTRY)
+        unknown = [s for s in slugs if s not in REGISTRY]
+        if unknown:
+            parser.error(f"Unknown slug(s): {', '.join(unknown)}")
+        refreshed = refresh_olap_metadata(slugs)
+        print(f"Refreshed {len(refreshed)} dataset manifest(s).", flush=True)
+        return
 
     if args.list_tags:
         for tag in known_dataset_tags():
@@ -96,6 +118,9 @@ def main() -> None:
             failures.append((slug, str(exc)))
 
     print(f"\nDownloaded {len(results)}/{len(slugs)} datasets.", flush=True)
+    if results:
+        index_path = write_proxy_benchmark_metadata(results)
+        print(f"Wrote OLAP index {index_path}", flush=True)
     if failures:
         for slug, message in failures:
             print(f"  - {slug}: {message}", flush=True)

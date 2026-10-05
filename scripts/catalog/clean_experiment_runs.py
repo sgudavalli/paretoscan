@@ -1,9 +1,9 @@
 """Remove recorded experiment runs under data/benchmark_runs/ (not datasets or models).
 
 Run:
-  uv run python scripts/clean_experiment_runs.py --dry-run --all
-  uv run python scripts/clean_experiment_runs.py --yes --strategy julia-1
-  uv run python scripts/clean_experiment_runs.py --yes --strategy julia-1 \\
+  uv run python scripts/catalog/clean_experiment_runs.py --dry-run --all
+  uv run python scripts/catalog/clean_experiment_runs.py --yes --strategy julia-1
+  uv run python scripts/catalog/clean_experiment_runs.py --yes --strategy julia-1 \\
       --run-id amazon_polarity_zero_shot_n200_seed42
 
 Does not delete data/proxy_benchmark/, data/Julia-1/, or other data/ inputs.

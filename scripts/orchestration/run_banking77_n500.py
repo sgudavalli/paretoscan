@@ -3,8 +3,8 @@
 Julia-1 and CLM engine cap at 20 choice labels; this script runs TypeSafe, proxy-lr,
 LM Studio, and contrastive-lm (CLM accepts 77 in practice when criteria limit is raised).
 
-  uv run python scripts/run_banking77_n500.py
-  uv run python scripts/run_banking77_n500.py --skip-train
+  uv run python scripts/orchestration/run_banking77_n500.py
+  uv run python scripts/orchestration/run_banking77_n500.py --skip-train
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import os
 import subprocess
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 TRAIN_REPO = REPO.parent / "paretoscan-train"
 PARQUET = REPO / "data/proxy_benchmark/banking77/data.parquet"
 SAMPLES = 500
@@ -40,7 +40,7 @@ def main() -> None:
                 "uv",
                 "run",
                 "python",
-                "scripts/download_proxy_benchmark_datasets.py",
+                "scripts/data/download_proxy_benchmark_datasets.py",
                 "--only",
                 "banking77",
             ]
@@ -78,7 +78,7 @@ def main() -> None:
                 "uv",
                 "run",
                 "python",
-                "scripts/evaluate_typesafe.py",
+                "scripts/eval/evaluate_typesafe.py",
                 "--parquet",
                 str(PARQUET),
                 "--samples",
@@ -94,7 +94,7 @@ def main() -> None:
                 "uv",
                 "run",
                 "python",
-                "scripts/evaluate_proxy_lr.py",
+                "scripts/eval/evaluate_proxy_lr.py",
                 "--parquet",
                 str(PARQUET),
                 "--samples",
@@ -112,7 +112,7 @@ def main() -> None:
                 "--with",
                 "contrastive-lm",
                 "python",
-                "scripts/evaluate_clm.py",
+                "scripts/eval/evaluate_clm.py",
                 "--parquet",
                 str(PARQUET),
                 "--samples",
@@ -128,7 +128,7 @@ def main() -> None:
                 "uv",
                 "run",
                 "python",
-                "scripts/evaluate_lm_studio.py",
+                "scripts/eval/evaluate_lm_studio.py",
                 "--parquet",
                 str(PARQUET),
                 "--samples",
@@ -143,7 +143,7 @@ def main() -> None:
             "uv",
             "run",
             "python",
-            "scripts/report_strategy_compare.py",
+            "scripts/catalog/report_strategy_compare.py",
             "--strategies",
             "typesafe-ai",
             "contrastive-lm",

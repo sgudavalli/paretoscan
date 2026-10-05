@@ -1,10 +1,12 @@
-"""Evaluate TypeSafe Jev (Choice) on Amazon Polarity test labels.
+"""Evaluate LM Studio chat (Qwen) per-row on Amazon Polarity.
 
-Requires TYPESAFE_API_KEY in repo-root .env (see .env.example).
-Docs: https://docs.typesafe.ai/introduction/quickstart#code-it-the-python-sdk
+Requires LM Studio local server with a loaded Qwen chat model.
+Set in `.env` (see `.env.example`):
+  LM_STUDIO_BASE_URL=http://127.0.0.1:1234/v1
+  LM_STUDIO_MODEL=qwen/qwen3.8-27b
 
-Run: uv run python scripts/evaluate_typesafe.py --samples 200 --seed 42
-Saves under data/benchmark_runs/typesafe-ai/runs/<run_id>/.
+Run: uv run python scripts/eval/evaluate_lm_studio.py --samples 5000 --seed 42
+Saves under data/benchmark_runs/lm-studio-qwen/runs/<run_id>/.
 """
 
 import argparse
@@ -31,20 +33,30 @@ from paretoscan.benchmark_workloads import (
 )
 from paretoscan.eval_runner import base_metrics_payload, run_labeled_eval_loop
 from paretoscan.experiment_runs import (
+    REPO_ROOT,
     finalize_run,
+    patch_run_manifest,
     prepare_run_directory,
     refresh_strategy_index,
     spec_from_eval_args,
     write_run_manifest,
 )
+from paretoscan.lm_studio_filter import (
+    DEFAULT_MODEL,
+    REVISION,
+    invalid_label_fallbacks,
+    reset_usage,
+    sem_filter,
+    server_healthy,
+    usage_totals,
+)
 from paretoscan.proxy_benchmark_datasets import load_repo_dotenv
 from paretoscan.strategy_registry import get_strategy
-from paretoscan.typesafe_filter import MODEL_ID, REVISION, reset_usage, sem_filter, usage_totals
 
-STRATEGY = "typesafe-ai"
+STRATEGY = "lm-studio-qwen"
 STRATEGY_DEF = get_strategy(STRATEGY)
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = REPO_ROOT / "data"
 DEFAULT_PROXY_PARQUET = DATA_DIR / "proxy_benchmark/amazon_polarity/data.parquet"
 INSTRUCTIONS = "Is the customer review good or bad?"
 CRITERIA = {"good": "Positive review", "bad": "Negative review"}
@@ -98,38 +110,34 @@ def _iter_evaluation_rows(
             yield row_id, label, title, review
 
 
+def _lm_help() -> str:
+    return (
+        "LM Studio is not ready for chat on LM_STUDIO_MODEL. "
+        "Load Qwen3 8B (4-bit) in LM Studio, start the server, set in .env:\n"
+        "  LM_STUDIO_BASE_URL=http://127.0.0.1:1234/v1\n"
+        "  LM_STUDIO_MODEL=qwen/qwen3-8b\n"
+        "  LM_STUDIO_DISABLE_THINKING=1\n"
+        "Use the exact id from GET /v1/models (not qwen3-8b if metadata errors). "
+        "Set Inference → Reasoning effort → none in LM Studio."
+    )
+
+
 def main() -> None:
     load_repo_dotenv()
+    model_id = os.environ.get("LM_STUDIO_MODEL", DEFAULT_MODEL)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--parquet",
-        type=Path,
-        default=DEFAULT_PROXY_PARQUET,
-        help=f"Test parquet (default: {DEFAULT_PROXY_PARQUET})",
-    )
-    parser.add_argument(
-        "--db",
-        type=Path,
-        default=None,
-        help="Optional: read test rows from amazon_polarity.sqlite instead of parquet",
-    )
+    parser.add_argument("--parquet", type=Path, default=DEFAULT_PROXY_PARQUET)
+    parser.add_argument("--db", type=Path, default=None)
     parser.add_argument("--samples", type=int, default=5000)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--tag", default=None, help="Optional suffix for run_id.")
+    parser.add_argument("--tag", default=None)
     parser.add_argument("--overwrite", action="store_true")
-    parser.add_argument(
-        "--no-predictions",
-        action="store_true",
-        help="Skip predictions.csv (metrics only; use for large full-split runs).",
-    )
+    parser.add_argument("--no-predictions", action="store_true")
     args = parser.parse_args()
     if args.samples < 0:
         parser.error("--samples must be nonnegative")
-    if not os_api_key_present():
-        parser.error(
-            "TYPESAFE_API_KEY is not set. Add it to the repo-root .env file "
-            "(see .env.example) or export it in your shell."
-        )
+    if not server_healthy():
+        parser.error(_lm_help())
 
     if args.db is not None:
         db_path = args.db.resolve()
@@ -140,17 +148,13 @@ def main() -> None:
 
     if parquet_path is not None:
         if not parquet_path.is_file():
-            parser.error(
-                f"Parquet not found: {parquet_path}. "
-                "Run: uv run python scripts/download_proxy_benchmark_datasets.py "
-                "--only amazon_polarity,banking77"
-            )
+            parser.error(f"Parquet not found: {parquet_path}")
         workload = workload_for_parquet(parquet_path)
         row_count = parquet_row_count(parquet_path)
-        manifest = parquet_path.parent / "manifest.json"
-        metadata: Any = (
-            json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else None
-        )
+        ds_manifest = parquet_path.parent / "manifest.json"
+        metadata: Any = None
+        if ds_manifest.is_file():
+            metadata = json.loads(ds_manifest.read_text(encoding="utf-8"))
         data_source = str(parquet_path)
     else:
         assert db_path is not None
@@ -161,10 +165,6 @@ def main() -> None:
             ).fetchone()[0]
             metadata = connection.execute("SELECT * FROM dataset_metadata").fetchall()
         data_source = str(db_path)
-
-    unsupported = workload.strategy_supports(STRATEGY)
-    if unsupported:
-        parser.error(unsupported)
 
     if row_count == 0 or (args.samples and args.samples > row_count):
         parser.error(f"Requested {args.samples} samples; data contains {row_count} test rows")
@@ -194,7 +194,7 @@ def main() -> None:
         run_id=run_id,
         strategy=STRATEGY,
         spec=spec,
-        model_id=MODEL_ID,
+        model_id=model_id,
         model_revision=REVISION,
         data_source=Path(data_source),
         split="test",
@@ -202,9 +202,15 @@ def main() -> None:
         criteria=workload.criteria,
         input_format=workload.input_format,
         save_predictions=not args.no_predictions,
-        integration="typesafe_sdk_system_one",
-        engine="typesafe_api",
+        integration="lm_studio_chat_completions",
+        engine="lm_studio_local",
     )
+    patch_run_manifest(
+        output,
+        lm_studio_base_url=os.environ.get("LM_STUDIO_BASE_URL", "http://127.0.0.1:1234/v1"),
+        lm_studio_model=model_id,
+    )
+
     if parquet_path is not None:
         truth, predictions, elapsed = run_labeled_eval_loop(
             workload=workload,
@@ -265,6 +271,12 @@ def main() -> None:
                     print(f"Evaluated {index}/{len(selected)} reviews", flush=True)
         elapsed = time.perf_counter() - started
     totals = usage_totals()
+    lm_usage = {
+        "input_tokens": totals.input_tokens,
+        "output_tokens": totals.output_tokens,
+        "api_requests": totals.api_requests,
+        "invalid_label_fallbacks": invalid_label_fallbacks(),
+    }
     metrics = base_metrics_payload(
         workload=workload,
         truth=truth,
@@ -274,23 +286,19 @@ def main() -> None:
         metadata=metadata,
         data_source=data_source,
         extra={
-            "model": MODEL_ID,
+            "model": model_id,
             "model_revision": REVISION,
             "resolved_model": totals.last_model,
-            "typesafe_usage": {
-                "input_tokens": totals.input_tokens,
-                "output_tokens": totals.output_tokens,
-                "api_requests": totals.api_requests,
-            },
+            "lm_studio_usage": lm_usage,
             "cost": run_cost_block(
                 wall_seconds=elapsed,
                 sample_size=len(truth),
-                api_input_tokens=totals.input_tokens,
+                api_input_tokens=0,
             ),
         },
     )
     taxonomy = STRATEGY_DEF.taxonomy_payload(
-        model_id=MODEL_ID,
+        model_id=model_id,
         model_revision=REVISION,
         resolved_model=totals.last_model,
     )
@@ -301,7 +309,7 @@ def main() -> None:
         total_seconds_including_model_load=elapsed,
         reviews_per_second_including_model_load=len(truth) / elapsed if elapsed else 0,
         resolved_model=totals.last_model,
-        typesafe_usage=metrics["typesafe_usage"],
+        lm_studio_usage=lm_usage,
         cost=metrics["cost"],
         model_taxonomy=taxonomy,
     )
@@ -318,17 +326,17 @@ def main() -> None:
         )
     )
     print(f"Accuracy: {metrics['accuracy']:.4f}")
-    if workload.num_classes <= 10:
-        print(f"Confusion matrix (actual rows / predicted columns): {metrics['confusion_matrix']}")
-    print(f"API usage: {metrics['typesafe_usage']}")
+    print(f"LM Studio usage: {lm_usage}")
+    if lm_usage["invalid_label_fallbacks"]:
+        print(
+            f"Warning: {lm_usage['invalid_label_fallbacks']} rows used fallback label "
+            "'bad' after invalid model replies (e.g. Mixed).",
+            flush=True,
+        )
     print(f"Cost (USD): {metrics['cost']}")
     print(f"Elapsed: {elapsed:.2f}s")
     print(f"Saved predictions and metrics: {output}")
     print(f"Run id: {run_id}  (index: {index_path})", flush=True)
-
-
-def os_api_key_present() -> bool:
-    return bool(os.environ.get("TYPESAFE_API_KEY", "").strip())
 
 
 if __name__ == "__main__":

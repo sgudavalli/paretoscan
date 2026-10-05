@@ -47,40 +47,42 @@ Compare runs: `amazon_polarity_zero_vs_few_shot_n200_seed42_ex123`
 
 ```bash
 # 1) Run an experiment (refuses to clobber unless --overwrite)
-uv run python scripts/evaluate_julia.py --samples 5000 --seed 42
-uv run python scripts/evaluate_julia.py --samples 0 --seed 42 --no-predictions   # full 400K
+uv run python scripts/eval/evaluate_julia.py --samples 5000 --seed 42
+uv run python scripts/eval/evaluate_julia.py --samples 0 --seed 42 --no-predictions   # full 400K
 
 # 2) Optional disambiguation when re-trying the same knobs
-uv run python scripts/evaluate_julia.py --samples 5000 --seed 42 --tag retry1 --overwrite
+uv run python scripts/eval/evaluate_julia.py --samples 5000 --seed 42 --tag retry1 --overwrite
 
 # 3) Refresh indexes after manual edits or bulk copies
-uv run python scripts/list_experiment_runs.py --refresh-all
+uv run python scripts/catalog/list_experiment_runs.py --refresh-all
 
 # 4) Inspect
-uv run python scripts/list_experiment_runs.py              # full catalog
-uv run python scripts/list_experiment_runs.py --strategy julia-1
+uv run python scripts/catalog/list_experiment_runs.py              # full catalog
+uv run python scripts/catalog/list_experiment_runs.py --strategy julia-1
 
 # 5) Export for Sheets / pandas
-uv run python scripts/list_experiment_runs.py --export-csv default
+uv run python scripts/catalog/list_experiment_runs.py --export-csv default
 
 # 6) Plot
-uv run python scripts/plot_julia_experiments.py --strategy julia-1
+uv run python scripts/catalog/plot_julia_experiments.py --strategy julia-1
 ```
 
 **Step-by-step guide:** [RUNBOOK.md](./RUNBOOK.md) (setup, eval, clean, pytest).
+
+**Multi-engine / industry paper:** [OLAP_PAPER_RUNBOOK.md](./OLAP_PAPER_RUNBOOK.md) (warehouse benchmarks, cost–latency–accuracy); script conventions in [OLAP_BENCHMARKS.md](./OLAP_BENCHMARKS.md).
 
 ## Clean and re-run
 
 ```bash
 # Preview
-uv run python scripts/clean_experiment_runs.py --dry-run --all
-uv run python scripts/clean_experiment_runs.py --dry-run --strategy julia-1
-uv run python scripts/clean_experiment_runs.py --dry-run --strategy julia-1 \\
+uv run python scripts/catalog/clean_experiment_runs.py --dry-run --all
+uv run python scripts/catalog/clean_experiment_runs.py --dry-run --strategy julia-1
+uv run python scripts/catalog/clean_experiment_runs.py --dry-run --strategy julia-1 \\
   --run-id amazon_polarity_zero_shot_n200_seed42
 
 # Delete (then re-run evaluate/compare scripts)
-uv run python scripts/clean_experiment_runs.py --yes --strategy julia-1
-uv run python scripts/clean_experiment_runs.py --yes --all
+uv run python scripts/catalog/clean_experiment_runs.py --yes --strategy julia-1
+uv run python scripts/catalog/clean_experiment_runs.py --yes --all
 ```
 
 `clean_experiment_runs.py` only removes **`data/benchmark_runs/`** (and legacy
@@ -96,15 +98,15 @@ uv run python scripts/clean_experiment_runs.py --yes --all
 
 ## Adding TypeSafe AI
 
-Implemented: `scripts/evaluate_typesafe.py`, `src/paretoscan/typesafe_filter.py`, strategy key **`typesafe-ai`**. Set **`TYPESAFE_API_KEY`** in `.env`. Same artifacts under `data/benchmark_runs/typesafe-ai/runs/<run_id>/`; `refresh_strategy_index("typesafe-ai")` runs at end of the eval script.
+Implemented: `scripts/eval/evaluate_typesafe.py`, `src/paretoscan/typesafe_filter.py`, strategy key **`typesafe-ai`**. Set **`TYPESAFE_API_KEY`** in `.env`. Same artifacts under `data/benchmark_runs/typesafe-ai/runs/<run_id>/`; `refresh_strategy_index("typesafe-ai")` runs at end of the eval script.
 
 ## Contrastive-LM (local clm-serve)
 
-Implemented: `scripts/evaluate_clm.py`, `src/paretoscan/clm_filter.py`, strategy key **`contrastive-lm`**. Requires **embed server + clm-serve** running (see `experiments/RUNBOOK.md`). One-time: `uv run --with contrastive-lm clm-download`. Eval: `uv run --with contrastive-lm python scripts/evaluate_clm.py`.
+Implemented: `scripts/eval/evaluate_clm.py`, `src/paretoscan/clm_filter.py`, strategy key **`contrastive-lm`**. Requires **embed server + clm-serve** running (see `experiments/RUNBOOK.md`). One-time: `uv run --with contrastive-lm clm-download`. Eval: `uv run --with contrastive-lm python scripts/eval/evaluate_clm.py`.
 
 ## Proxy LR (embedding + logistic regression)
 
-Implemented: `scripts/evaluate_proxy_lr.py`, `src/paretoscan/proxy_lr_filter.py`, strategy **`proxy-lr`**. Train in **`paretoscan-train`**; eval into `data/benchmark_runs/proxy-lr/runs/` (`PROXY_LR_MODEL_DIR` or `--model-dir`).
+Implemented: `scripts/eval/evaluate_proxy_lr.py`, `src/paretoscan/proxy_lr_filter.py`, strategy **`proxy-lr`**. Train in **`paretoscan-train`**; eval into `data/benchmark_runs/proxy-lr/runs/` (`PROXY_LR_MODEL_DIR` or `--model-dir`).
 
 ## Strategy registry (model family)
 
@@ -122,7 +124,7 @@ Every run stores the same block as **`model_taxonomy`** in **`run.json`** and **
 
 1. Add a `StrategyDefinition` row in `strategy_registry.py` (new `key` = folder name).
 2. Add eval script + filter module; call `get_strategy(key)` when writing manifests/metrics.
-3. Backfill older runs: `uv run python scripts/backfill_model_taxonomy.py`, then `list_experiment_runs.py --refresh-all`.
+3. Backfill older runs: `uv run python scripts/catalog/backfill_model_taxonomy.py`, then `list_experiment_runs.py --refresh-all`.
 
 ## Committed vs local
 

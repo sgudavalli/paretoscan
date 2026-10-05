@@ -1,8 +1,8 @@
 """Bar charts from experiment catalogs (one strategy or entire catalog).
 
 Run:
-  uv run python scripts/plot_julia_experiments.py
-  uv run python scripts/plot_julia_experiments.py --strategy julia-1
+  uv run python scripts/catalog/plot_julia_experiments.py
+  uv run python scripts/catalog/plot_julia_experiments.py --strategy julia-1
 Writes PNG under data/benchmark_runs/reports/.
 """
 

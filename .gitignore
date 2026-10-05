@@ -52,6 +52,6 @@ service-account*.json
 
 # Script output: commit short smoke runs as scripts/<name>.out.txt only
 scripts/**/*.local.out.txt
-scripts/evaluate_julia_full*.out.txt
+scripts/smoke/*.out.txt
 scripts/**/*_full_*.out.txt
-# Regenerate with scripts/plot_julia_experiments.py (outputs live under data/benchmark_runs/reports/)
+# Regenerate with scripts/catalog/plot_julia_experiments.py (outputs live under data/benchmark_runs/reports/)

@@ -12,7 +12,7 @@ ParetoScan is a **lab**: many one-off experiments, not one app. Pick an **archet
 | **B. Local open weights (HF)** | Download weights + eval script | `evaluate_julia.py`, `julia_filter.py`, `data/Julia-1/` | `data/benchmark_runs/julia-1/...` | **10 rows** if weights exist; full download often **you** or local agent |
 | **C. Proxy LR** | Train **or** eval trained proxy | Training may be **external repo** ([TRAINING_BOUNDARY.md](./TRAINING_BOUNDARY.md)); here: `evaluate_proxy_lr.py`, `--model-dir` | `data/proxy_models/...` + `benchmark_runs/proxy-lr/...` | In-repo train smoke **10/10** only if training stays here; else eval-only |
 | **D. Other local stack (CLM, LM Studio, OpenRouter)** | Wire model + `evaluate_*.py` pattern | Matching `evaluate_*.py` + filter in `src/` | `data/benchmark_runs/<strategy>/...` | **10 rows**; LM Studio = **local Mac only** |
-| **F. OLAP engine** (BQ, Databricks, Redshift, Snowflake, …) | Load table + SQL semantic predicate + benchmark | `experiments/OLAP_BENCHMARKS.md`; `scripts/benchmark_<engine>_*.py` | `data/benchmark_runs/` (convention TBD per first engine) | Agent: **scaffold + smoke LIMIT 10**; full load/query = **you**, local creds |
+| **F. OLAP engine** (BQ, Databricks, Redshift, Snowflake, …) | Load table + SQL semantic predicate + benchmark | `experiments/OLAP_BENCHMARKS.md`; `scripts/olap/benchmark_<engine>_*.py` | `data/benchmark_runs/` (convention TBD per first engine) | Agent: **scaffold + smoke LIMIT 10**; full load/query = **you**, local creds |
 
 **Rule of thumb:** Agent task = **create or extend script + integration smoke (10 rows)**. **Research run (1000+, full download, BQ bill)** = you (or explicit prompt with sample size + “I accept cost”).
 
@@ -135,7 +135,7 @@ Read experiments/OLAP_BENCHMARKS.md first. **No infra in this repo** (no Terrafo
 Archetype F. Engine: [bigquery | databricks | redshift | snowflake | clickhouse].
 Existing table (required): [fully qualified table id — must already exist via external infra].
 Semantic SQL: [describe predicate — align with benchmark_workloads.py intent where possible].
-Deliverable: scripts/benchmark_<engine>_<short_topic>.py — connect, run benchmark SQL on that table, record timing + row counts; docstring links to external infra setup (URL or repo name I provide).
+Deliverable: scripts/olap/benchmark_<engine>_<short_topic>.py — connect, run benchmark SQL on that table, record timing + row counts; docstring links to external infra setup (URL or repo name I provide).
 Agent verify: mocked driver in pytest OR LIMIT 10 only. No IaC, no load pipelines, no new cloud resources in paretoscan.
 Human run later: [e.g. 1000 rows, capture billing] after infra repo has loaded data.
 ```

@@ -4,12 +4,12 @@ Uses Hugging Face ``Qwen/Qwen3-8B`` (downloads on first run). Not for production
 matches what CLM-v0.1-8B expects instead of LM Studio's 768-d LLM-as-embedder hack.
 
 Run (Terminal A):
-  uv run --with transformers python scripts/clm_local_embed_server.py --port 8094
+  uv run --with transformers python scripts/demos/clm_local_embed_server.py --port 8094
 
 Then (Terminal B):
   export CLM_EMB_URL=http://127.0.0.1:8094/v1/embeddings
   export CLM_EMB_MODEL=qwen3-8b
-  uv run --with contrastive-lm python scripts/clm_hello_world.py
+  uv run --with contrastive-lm python scripts/demos/clm_hello_world.py
 """
 
 from __future__ import annotations

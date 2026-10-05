@@ -1,18 +1,14 @@
-"""Evaluate LM Studio chat (Qwen) per-row on Amazon Polarity.
+"""Evaluate embedding + logistic-regression proxy (bundle from paretoscan-train).
 
-Requires LM Studio local server with a loaded Qwen chat model.
-Set in `.env` (see `.env.example`):
-  LM_STUDIO_BASE_URL=http://127.0.0.1:1234/v1
-  LM_STUDIO_MODEL=qwen/qwen3.8-27b
+Train in sibling repo paretoscan-train, then set PROXY_LR_MODEL_DIR or --model-dir.
 
-Run: uv run python scripts/evaluate_lm_studio.py --samples 5000 --seed 42
-Saves under data/benchmark_runs/lm-studio-qwen/runs/<run_id>/.
+Run: uv run python scripts/eval/evaluate_proxy_lr.py --samples 5000 --seed 42
+Saves under data/benchmark_runs/proxy-lr/runs/<run_id>/.
 """
 
 import argparse
 import csv
 import json
-import os
 import random
 import sqlite3
 import time
@@ -26,36 +22,37 @@ from sklearn.metrics import classification_report
 
 from paretoscan.benchmark_cost import run_cost_block
 from paretoscan.benchmark_workloads import (
+    classification_metrics,
+    iter_evaluation_rows,
+    metrics_prompt_block,
     parquet_row_count,
     selected_row_ids,
     workload_for_parquet,
     workload_for_slug,
 )
-from paretoscan.eval_runner import base_metrics_payload, run_labeled_eval_loop
 from paretoscan.experiment_runs import (
+    REPO_ROOT,
     finalize_run,
     patch_run_manifest,
     prepare_run_directory,
     refresh_strategy_index,
     spec_from_eval_args,
+    spec_from_parquet_path,
     write_run_manifest,
 )
-from paretoscan.lm_studio_filter import (
-    DEFAULT_MODEL,
+from paretoscan.proxy_lr_filter import (
     REVISION,
-    invalid_label_fallbacks,
-    reset_usage,
-    sem_filter,
-    server_healthy,
-    usage_totals,
+    default_model_dir,
+    manifest,
+    predict_labels,
+    set_model_dir,
 )
-from paretoscan.proxy_benchmark_datasets import load_repo_dotenv
 from paretoscan.strategy_registry import get_strategy
 
-STRATEGY = "lm-studio-qwen"
+STRATEGY = "proxy-lr"
 STRATEGY_DEF = get_strategy(STRATEGY)
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = REPO_ROOT / "data"
 DEFAULT_PROXY_PARQUET = DATA_DIR / "proxy_benchmark/amazon_polarity/data.parquet"
 INSTRUCTIONS = "Is the customer review good or bad?"
 CRITERIA = {"good": "Positive review", "bad": "Negative review"}
@@ -109,24 +106,16 @@ def _iter_evaluation_rows(
             yield row_id, label, title, review
 
 
-def _lm_help() -> str:
-    return (
-        "LM Studio is not ready for chat on LM_STUDIO_MODEL. "
-        "Load Qwen3 8B (4-bit) in LM Studio, start the server, set in .env:\n"
-        "  LM_STUDIO_BASE_URL=http://127.0.0.1:1234/v1\n"
-        "  LM_STUDIO_MODEL=qwen/qwen3-8b\n"
-        "  LM_STUDIO_DISABLE_THINKING=1\n"
-        "Use the exact id from GET /v1/models (not qwen3-8b if metadata errors). "
-        "Set Inference → Reasoning effort → none in LM Studio."
-    )
-
-
 def main() -> None:
-    load_repo_dotenv()
-    model_id = os.environ.get("LM_STUDIO_MODEL", DEFAULT_MODEL)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--parquet", type=Path, default=DEFAULT_PROXY_PARQUET)
     parser.add_argument("--db", type=Path, default=None)
+    parser.add_argument(
+        "--model-dir",
+        type=Path,
+        default=None,
+        help="Directory with manifest.json + classifier.joblib (default: data/proxy_models/...).",
+    )
     parser.add_argument("--samples", type=int, default=5000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--tag", default=None)
@@ -135,9 +124,17 @@ def main() -> None:
     args = parser.parse_args()
     if args.samples < 0:
         parser.error("--samples must be nonnegative")
-    if not server_healthy():
-        parser.error(_lm_help())
-
+    if args.model_dir is not None:
+        set_model_dir(args.model_dir.resolve())
+    elif args.db is None:
+        slug = spec_from_parquet_path(args.parquet.resolve())
+        set_model_dir(default_model_dir(dataset_slug=slug))
+    try:
+        meta = manifest()
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
+    embed_model = str(meta.get("embed_model", "unknown"))
+    model_id = embed_model
     if args.db is not None:
         db_path = args.db.resolve()
         parquet_path = None
@@ -150,10 +147,10 @@ def main() -> None:
             parser.error(f"Parquet not found: {parquet_path}")
         workload = workload_for_parquet(parquet_path)
         row_count = parquet_row_count(parquet_path)
-        ds_manifest = parquet_path.parent / "manifest.json"
+        manifest_path = parquet_path.parent / "manifest.json"
         metadata: Any = None
-        if ds_manifest.is_file():
-            metadata = json.loads(ds_manifest.read_text(encoding="utf-8"))
+        if manifest_path.is_file():
+            metadata = json.loads(manifest_path.read_text(encoding="utf-8"))
         data_source = str(parquet_path)
     else:
         assert db_path is not None
@@ -187,7 +184,6 @@ def main() -> None:
     except FileExistsError as exc:
         parser.error(str(exc))
 
-    reset_usage()
     write_run_manifest(
         output,
         run_id=run_id,
@@ -201,114 +197,113 @@ def main() -> None:
         criteria=workload.criteria,
         input_format=workload.input_format,
         save_predictions=not args.no_predictions,
-        integration="lm_studio_chat_completions",
-        engine="lm_studio_local",
+        integration="proxy_lr_sem_filter",
+        engine="local_cpu_embeddings",
     )
     patch_run_manifest(
         output,
-        lm_studio_base_url=os.environ.get("LM_STUDIO_BASE_URL", "http://127.0.0.1:1234/v1"),
-        lm_studio_model=model_id,
+        proxy_manifest=meta,
+        proxy_model_dir=str(args.model_dir) if args.model_dir else None,
     )
 
-    if parquet_path is not None:
-        truth, predictions, elapsed = run_labeled_eval_loop(
-            workload=workload,
-            parquet_path=parquet_path,
-            selected=selected,
-            predict=lambda state: sem_filter(state, workload.instructions, workload.criteria),
-            output_dir=output,
-            save_predictions=not args.no_predictions,
-        )
-    else:
-        truth, predictions = [], []
-        started = time.perf_counter()
-        prediction_file = None if args.no_predictions else (output / "predictions.csv")
-        csv_context = open(prediction_file, "w", newline="") if prediction_file else nullcontext()
-        with csv_context as file:
-            writer = csv.writer(file) if file else None
-            if writer:
-                writer.writerow(
+    truth, predictions = [], []
+    started = time.perf_counter()
+    batch_size = 64
+    row_buffer: list[tuple[int, int, str]] = []
+    prediction_file = None if args.no_predictions else (output / "predictions.csv")
+    csv_context = open(prediction_file, "w", newline="") if prediction_file else nullcontext()
+
+    def flush_batch(csv_writer, file) -> None:
+        nonlocal row_buffer
+        if not row_buffer:
+            return
+        texts = [state for _, _, state in row_buffer]
+        batch_started = time.perf_counter()
+        labels_out = predict_labels(texts, batch_size=batch_size)
+        per_row = (time.perf_counter() - batch_started) / len(row_buffer)
+        for (row_id, label, _), prediction in zip(row_buffer, labels_out, strict=True):
+            predicted_label = workload.label_id_for_prediction(prediction)
+            truth.append(label)
+            predictions.append(predicted_label)
+            if csv_writer:
+                csv_writer.writerow(
                     [
-                        "split",
-                        "row_id",
-                        "true_label",
-                        "predicted_label",
-                        "prediction",
-                        "correct",
-                        "seconds",
+                        "test",
+                        row_id,
+                        label,
+                        predicted_label,
+                        prediction,
+                        label == predicted_label,
+                        per_row,
                     ]
                 )
-            for index, (row_id, label, title, review) in enumerate(
-                _iter_evaluation_rows(
-                    use_parquet=None,
-                    db_path=db_path,
-                    selected=selected,
-                ),
-                1,
+        if file:
+            file.flush()
+        row_buffer = []
+
+    with csv_context as file:
+        writer = csv.writer(file) if file else None
+        if writer:
+            writer.writerow(
+                [
+                    "split",
+                    "row_id",
+                    "true_label",
+                    "predicted_label",
+                    "prediction",
+                    "correct",
+                    "seconds",
+                ]
+            )
+        total = len(selected)
+
+        def _rows() -> Any:
+            if parquet_path is not None:
+                yield from iter_evaluation_rows(workload, parquet_path, selected)
+                return
+            for row_id, label, title, review in _iter_evaluation_rows(
+                use_parquet=None,
+                db_path=db_path,
+                selected=selected,
             ):
-                row_started = time.perf_counter()
-                prediction = sem_filter(
-                    f"{title}\n{review}", workload.instructions, workload.criteria
-                )
-                predicted_label = workload.label_id_for_prediction(prediction)
-                truth.append(label)
-                predictions.append(predicted_label)
-                if writer:
-                    writer.writerow(
-                        [
-                            "test",
-                            row_id,
-                            label,
-                            predicted_label,
-                            prediction,
-                            label == predicted_label,
-                            time.perf_counter() - row_started,
-                        ]
-                    )
-                    file.flush()
-                if index % 25 == 0 or index == len(selected):
-                    print(f"Evaluated {index}/{len(selected)} reviews", flush=True)
-        elapsed = time.perf_counter() - started
-    totals = usage_totals()
-    lm_usage = {
-        "input_tokens": totals.input_tokens,
-        "output_tokens": totals.output_tokens,
-        "api_requests": totals.api_requests,
-        "invalid_label_fallbacks": invalid_label_fallbacks(),
+                yield row_id, label, f"{title}\n{review}"
+
+        for index, (row_id, label, state) in enumerate(_rows(), 1):
+            row_buffer.append((row_id, label, state))
+            if len(row_buffer) >= batch_size:
+                flush_batch(writer, file)
+            if index % 25 == 0 or index == total:
+                print(f"Evaluated {index}/{total} reviews", flush=True)
+        flush_batch(writer, file)
+    elapsed = time.perf_counter() - started
+    scored = classification_metrics(workload, truth, predictions)
+    taxonomy = STRATEGY_DEF.taxonomy_payload(model_id=model_id, model_revision=REVISION)
+    metrics = {
+        "model": model_id,
+        "model_revision": REVISION,
+        "model_taxonomy": taxonomy,
+        "proxy_manifest": meta,
+        "dataset_metadata": metadata,
+        "data_source": data_source,
+        "split": "test",
+        "sample_size": len(truth),
+        "seed": args.seed,
+        "sampling": "uniform without replacement; 0 samples means full split",
+        **metrics_prompt_block(workload),
+        **scored,
+        "total_seconds_including_model_load": elapsed,
+        "reviews_per_second_including_model_load": len(truth) / elapsed if elapsed else 0,
+        "cost": run_cost_block(
+            wall_seconds=elapsed,
+            sample_size=len(truth),
+            api_input_tokens=0,
+        ),
     }
-    metrics = base_metrics_payload(
-        workload=workload,
-        truth=truth,
-        predictions=predictions,
-        elapsed=elapsed,
-        seed=args.seed,
-        metadata=metadata,
-        data_source=data_source,
-        extra={
-            "model": model_id,
-            "model_revision": REVISION,
-            "resolved_model": totals.last_model,
-            "lm_studio_usage": lm_usage,
-            "cost": run_cost_block(
-                wall_seconds=elapsed,
-                sample_size=len(truth),
-                api_input_tokens=0,
-            ),
-        },
-    )
-    taxonomy = STRATEGY_DEF.taxonomy_payload(
-        model_id=model_id,
-        model_revision=REVISION,
-        resolved_model=totals.last_model,
-    )
-    metrics["model_taxonomy"] = taxonomy
     (output / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
     finalize_run(
         output,
         total_seconds_including_model_load=elapsed,
         reviews_per_second_including_model_load=len(truth) / elapsed if elapsed else 0,
-        resolved_model=totals.last_model,
-        lm_studio_usage=lm_usage,
         cost=metrics["cost"],
         model_taxonomy=taxonomy,
     )
@@ -325,15 +320,8 @@ def main() -> None:
         )
     )
     print(f"Accuracy: {metrics['accuracy']:.4f}")
-    print(f"LM Studio usage: {lm_usage}")
-    if lm_usage["invalid_label_fallbacks"]:
-        print(
-            f"Warning: {lm_usage['invalid_label_fallbacks']} rows used fallback label "
-            "'bad' after invalid model replies (e.g. Mixed).",
-            flush=True,
-        )
     print(f"Cost (USD): {metrics['cost']}")
-    print(f"Elapsed: {elapsed:.2f}s")
+    print(f"Elapsed including model load: {elapsed:.2f}s")
     print(f"Saved predictions and metrics: {output}")
     print(f"Run id: {run_id}  (index: {index_path})", flush=True)
 

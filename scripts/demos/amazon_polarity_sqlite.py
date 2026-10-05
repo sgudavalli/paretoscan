@@ -1,6 +1,6 @@
 """Download Amazon Polarity into SQLite (standalone request; no Kanban task).
 
-Run: uv run python scripts/amazon_polarity_sqlite.py --classify 10
+Run: uv run python scripts/demos/amazon_polarity_sqlite.py --classify 10
 Defaults to both complete splits. Downloads and SQLite stay in git-ignored data/.
 Use --split test for just the test split; --classify N checks N test rows with Julia.
 Source: https://huggingface.co/datasets/fancyzhx/amazon_polarity
@@ -13,9 +13,11 @@ from pathlib import Path
 import pyarrow.parquet as pq
 from huggingface_hub import snapshot_download
 
+from paretoscan.experiment_runs import REPO_ROOT
+
 DATASET_ID = "fancyzhx/amazon_polarity"
 REVISION = "9d9c45c18f8c3cf1b23a3c27917b60cbf28f3289"
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = REPO_ROOT / "data"
 EXPECTED = {"train": 3_600_000, "test": 400_000}
 
 

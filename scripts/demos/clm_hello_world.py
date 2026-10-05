@@ -1,12 +1,12 @@
 """Smoke-test local CLM stack (Option 2: HF Qwen3-8B encoder + clm-serve).
 
 Terminal A:
-  uv run --with transformers python scripts/clm_local_embed_server.py --port 8094
+  uv run --with transformers python scripts/demos/clm_local_embed_server.py --port 8094
 
 Terminal B (this script):
   export CLM_EMB_URL=http://127.0.0.1:8094/v1/embeddings
   export CLM_EMB_MODEL=qwen3-8b
-  uv run --with contrastive-lm python scripts/clm_hello_world.py
+  uv run --with contrastive-lm python scripts/demos/clm_hello_world.py
 
 One-time: uv run --with contrastive-lm clm-download
 """
@@ -20,6 +20,8 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+
+from paretoscan.experiment_runs import REPO_ROOT
 
 CLM_PORT = int(os.environ.get("CLM_PORT", "8700"))
 QWEN_MODEL = os.environ.get("CLM_EMB_MODEL", "qwen3-8b")
@@ -81,7 +83,8 @@ def step_qwen_embeddings() -> bool:
 def _print_embedding_fix() -> None:
     print(
         "\n   Start the local encoder (Option 2):\n"
-        "     uv run --with transformers python scripts/clm_local_embed_server.py --port 8094\n"
+        "     uv run --with transformers python "
+        "scripts/demos/clm_local_embed_server.py --port 8094\n"
         "   Set CLM_EMB_URL if you use a different port "
         "(8090–8093 may be Docker on this machine).\n",
         flush=True,
@@ -108,7 +111,7 @@ def step_clm_system_one() -> bool:
             env["CLM_EMB_MODEL"],
             "--no-ui",
         ],
-        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        cwd=str(REPO_ROOT),
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,

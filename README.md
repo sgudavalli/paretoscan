@@ -19,8 +19,8 @@ uv run pytest                  # run tests
 
 ```bash
 uv sync
-uv run python scripts/julia_hello_world.py
-uv run python scripts/julia_hello_world.py "Goodbye!"
+uv run python scripts/demos/julia_hello_world.py
+uv run python scripts/demos/julia_hello_world.py "Goodbye!"
 ```
 
 [Julia-1](https://huggingface.co/SupersonicLabs/Julia-1) selects among supplied
@@ -55,7 +55,7 @@ rows = connection.execute("""
 """).fetchall()
 ```
 
-Run the complete sample: `uv run python scripts/julia_reviews_sql.py`.
+Run the complete sample: `uv run python scripts/demos/julia_reviews_sql.py`.
 This example uses an in-memory SQLite table; other databases need their own
 Python UDF registration or application-side calls to `sem_filter`.
 The SQL example performs inference per evaluated row, so large scans may be slow.
@@ -64,7 +64,7 @@ The SQL example performs inference per evaluated row, so large scans may be slow
 
 ```bash
 uv sync
-uv run python scripts/amazon_polarity_sqlite.py --classify 10
+uv run python scripts/demos/amazon_polarity_sqlite.py --classify 10
 ```
 
 Downloads the pinned `fancyzhx/amazon_polarity` dataset and imports all 4 million
@@ -82,7 +82,7 @@ disk space needed for SQLite. Ground-truth labels remain separate from predictio
 ## Evaluate Julia labels
 
 ```bash
-uv run python scripts/evaluate_julia.py --samples 5000 --seed 42
+uv run python scripts/eval/evaluate_julia.py --samples 5000 --seed 42
 ```
 
 Samples test reviews uniformly without replacement, using a fixed seed. Julia
@@ -97,9 +97,9 @@ Undefined precision/recall/F1 values are reported as zero.
 Each run saves `predictions.csv` and `metrics.json` under
 `data/benchmark_runs/julia-1/<run_id>/` (see `experiments/README.md`). A stable
 `run_id` like `amazon_polarity_zero_shot_n5000_seed42` replaces timestamp folders.
-List runs with `uv run python scripts/list_experiment_runs.py --strategy julia-1`.
-Compare runs visually with `uv run python scripts/plot_julia_experiments.py` (PNG under
-`data/benchmark_runs/reports/`). Export all runs: `uv run python scripts/list_experiment_runs.py --export-csv default`.
+List runs with `uv run python scripts/catalog/list_experiment_runs.py --strategy julia-1`.
+Compare runs visually with `uv run python scripts/catalog/plot_julia_experiments.py` (PNG under
+`data/benchmark_runs/reports/`). Export all runs: `uv run python scripts/catalog/list_experiment_runs.py --export-csv default`.
 Inference errors stop the run; partial predictions may remain and metrics are not
 finalized until completion. Use `--samples 0` for the full test split (400,000
 inferences). Small-sample scores are estimates, not full-dataset results.

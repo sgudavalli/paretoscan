@@ -1,7 +1,7 @@
 """Markdown summary + 2×2 compare chart for matched runs across strategies.
 
 Run:
-  uv run python scripts/report_strategy_compare.py \\
+  uv run python scripts/catalog/report_strategy_compare.py \\
     --strategies julia-1 typesafe-ai contrastive-lm
 """
 

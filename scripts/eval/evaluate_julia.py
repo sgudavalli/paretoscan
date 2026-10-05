@@ -1,6 +1,6 @@
 """Evaluate Julia against Amazon Polarity test labels; no Kanban task.
 
-Run: uv run python scripts/evaluate_julia.py --samples 5000 --seed 42
+Run: uv run python scripts/eval/evaluate_julia.py --samples 5000 --seed 42
 Proxy benchmark parquet is the default test source (see download_proxy_benchmark_datasets.py).
 
 Model weights live under data/Julia-1 (not the benchmark tables). Saves predictions.csv
@@ -23,6 +23,7 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 
 from paretoscan.benchmark_cost import run_cost_block
 from paretoscan.experiment_runs import (
+    REPO_ROOT,
     finalize_run,
     prepare_run_directory,
     refresh_strategy_index,
@@ -35,7 +36,7 @@ from paretoscan.strategy_registry import get_strategy
 STRATEGY = "julia-1"
 STRATEGY_DEF = get_strategy(STRATEGY)
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = REPO_ROOT / "data"
 DEFAULT_PROXY_PARQUET = DATA_DIR / "proxy_benchmark/amazon_polarity/data.parquet"
 INSTRUCTIONS = "Is the customer review good or bad?"
 CRITERIA = {"good": "Positive review", "bad": "Negative review"}
@@ -135,7 +136,7 @@ def main() -> None:
         if not parquet_path.is_file():
             parser.error(
                 f"Parquet not found: {parquet_path}. "
-                "Run: uv run python scripts/download_proxy_benchmark_datasets.py "
+                "Run: uv run python scripts/data/download_proxy_benchmark_datasets.py "
                 "--only amazon_polarity"
             )
         row_count = _parquet_row_count(parquet_path)

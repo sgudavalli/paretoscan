@@ -5,11 +5,13 @@ This repo has two different kinds of “tests”:
 | Kind | Purpose | Command |
 |------|---------|---------|
 | **Unit tests** | Fast checks on `src/` logic (no models, no datasets) | `uv run pytest` |
-| **Benchmark experiments** | Real inference on labeled data; results recorded under `data/benchmark_runs/` | Scripts in `scripts/` (below) |
+| **Benchmark experiments** | Real inference on labeled data; results recorded under `data/benchmark_runs/` | Scripts in `scripts/` ([layout](../scripts/README.md)) |
 
 Paper-oriented prose lives in **`abstract/`**. Numbers for the paper should come from **`data/benchmark_runs/catalog.json`** or **`reports/catalog.csv`**, not from memory.
 
 For directory layout and run-id naming, see [README.md](./README.md).
+
+For **cloud warehouse** benchmarks (BigQuery, Snowflake, Redshift, ClickHouse, Fabric, …) and apples-to-apples paper runs, see [OLAP_PAPER_RUNBOOK.md](./OLAP_PAPER_RUNBOOK.md).
 
 ---
 
@@ -39,22 +41,22 @@ Proxy-benchmark tables (Amazon Polarity test parquet, etc.) live under `data/pro
 
 ```bash
 # One dataset
-uv run python scripts/download_proxy_benchmark_datasets.py --only amazon_polarity
+uv run python scripts/data/download_proxy_benchmark_datasets.py --only amazon_polarity
 
 # Everything except gated mental health (default skip)
-uv run python scripts/download_proxy_benchmark_datasets.py --all
+uv run python scripts/data/download_proxy_benchmark_datasets.py --all
 
 # Gated SWMH (needs HF token + license accept on the Hub)
 # Put HF_TOKEN in git-ignored .env at repo root, then:
-uv run python scripts/download_proxy_benchmark_datasets.py --only mental_health
+uv run python scripts/data/download_proxy_benchmark_datasets.py --only mental_health
 ```
 
 List available slugs:
 
 ```bash
-uv run python scripts/download_proxy_benchmark_datasets.py --list
-uv run python scripts/download_proxy_benchmark_datasets.py --list-tags
-uv run python scripts/download_proxy_benchmark_datasets.py --list --tag proxy_approximation_paper
+uv run python scripts/data/download_proxy_benchmark_datasets.py --list
+uv run python scripts/data/download_proxy_benchmark_datasets.py --list-tags
+uv run python scripts/data/download_proxy_benchmark_datasets.py --list --tag proxy_approximation_paper
 ```
 
 All slugs in the registry today are tagged **`proxy_approximation_paper`** (Chung et al. proxy-approximation / SIGMOD AI.IF Table 3 suite). Tags are stored in each download’s `manifest.json` for provenance when you add other suites later.
@@ -75,7 +77,7 @@ Constants: `src/paretoscan/smoke_defaults.py` (`AGENT_EVAL_SAMPLES = 10`).
 
 | Goal | Example |
 |------|---------|
-| Julia eval smoke | `uv run python scripts/evaluate_julia.py --samples 10 --seed 42` |
+| Julia eval smoke | `uv run python scripts/eval/evaluate_julia.py --samples 10 --seed 42` |
 | Proxy LR train + eval | `paretoscan-train`: `train_proxy_lr.py --train-samples 10`; then `evaluate_proxy_lr.py --samples 10` |
 | Compare strategies | `compare_julia.py --samples 10 --seed 42` |
 
@@ -86,13 +88,13 @@ Agents must **not** use `--samples 0` or omit `--samples` (defaults to 5000 on m
 Confirm Julia loads and classifies text:
 
 ```bash
-uv run python scripts/julia_hello_world.py
+uv run python scripts/demos/julia_hello_world.py
 ```
 
 Tiny SQL UDF demo (in-memory SQLite):
 
 ```bash
-uv run python scripts/julia_reviews_sql.py
+uv run python scripts/demos/julia_reviews_sql.py
 ```
 
 ---
@@ -114,13 +116,13 @@ data/benchmark_runs/julia-1/runs/<run_id>/
 
 ```bash
 # Quick estimate (200 reviews, seed 42)
-uv run python scripts/evaluate_julia.py --samples 200 --seed 42
+uv run python scripts/eval/evaluate_julia.py --samples 200 --seed 42
 
 # Larger sample (default in script is 5000)
-uv run python scripts/evaluate_julia.py --samples 5000 --seed 42
+uv run python scripts/eval/evaluate_julia.py --samples 5000 --seed 42
 
 # Full test split (400K inferences — hours on CPU; skip huge CSV)
-uv run python scripts/evaluate_julia.py --samples 0 --seed 42 --no-predictions
+uv run python scripts/eval/evaluate_julia.py --samples 0 --seed 42 --no-predictions
 ```
 
 The script prints accuracy, macro F1, confusion matrix, and the run directory path.
@@ -131,16 +133,16 @@ Same `samples` + `seed` → same **run id**; the script refuses to overwrite unl
 
 ```bash
 # New id suffix
-uv run python scripts/evaluate_julia.py --samples 5000 --seed 42 --tag v2
+uv run python scripts/eval/evaluate_julia.py --samples 5000 --seed 42 --tag v2
 
 # Replace existing directory
-uv run python scripts/evaluate_julia.py --samples 5000 --seed 42 --overwrite
+uv run python scripts/eval/evaluate_julia.py --samples 5000 --seed 42 --overwrite
 ```
 
 Optional SQLite test rows instead of parquet (if you built a DB elsewhere):
 
 ```bash
-uv run python scripts/evaluate_julia.py --db /path/to/amazon_polarity.sqlite --samples 200
+uv run python scripts/eval/evaluate_julia.py --db /path/to/amazon_polarity.sqlite --samples 200
 ```
 
 ---
@@ -150,7 +152,7 @@ uv run python scripts/evaluate_julia.py --db /path/to/amazon_polarity.sqlite --s
 Compares two approaches on the **same** test rows; few-shot examples come from the HF **train** split.
 
 ```bash
-uv run python scripts/compare_julia.py --samples 200 --seed 42
+uv run python scripts/eval/compare_julia.py --samples 200 --seed 42
 ```
 
 Output uses the same `data/benchmark_runs/julia-1/runs/<run_id>/` tree plus `comparison.csv`.
@@ -162,35 +164,35 @@ Output uses the same `data/benchmark_runs/julia-1/runs/<run_id>/` tree plus `com
 Refresh indexes after adding or deleting runs:
 
 ```bash
-uv run python scripts/list_experiment_runs.py --refresh-all
+uv run python scripts/catalog/list_experiment_runs.py --refresh-all
 ```
 
 Print catalog:
 
 ```bash
-uv run python scripts/list_experiment_runs.py
-uv run python scripts/list_experiment_runs.py --strategy julia-1
-uv run python scripts/list_experiment_runs.py --json
+uv run python scripts/catalog/list_experiment_runs.py
+uv run python scripts/catalog/list_experiment_runs.py --strategy julia-1
+uv run python scripts/catalog/list_experiment_runs.py --json
 ```
 
 Spreadsheet export:
 
 ```bash
-uv run python scripts/list_experiment_runs.py --export-csv default
+uv run python scripts/catalog/list_experiment_runs.py --export-csv default
 # → data/benchmark_runs/reports/catalog.csv
 ```
 
 Plot accuracy / macro F1 for one strategy or the whole catalog:
 
 ```bash
-uv run python scripts/plot_julia_experiments.py --strategy julia-1
+uv run python scripts/catalog/plot_julia_experiments.py --strategy julia-1
 # PNG under data/benchmark_runs/reports/
 ```
 
 Side-by-side Julia vs TypeSafe on the **same** run ids (matched sample size and seed):
 
 ```bash
-uv run python scripts/plot_strategy_compare.py
+uv run python scripts/catalog/plot_strategy_compare.py
 # → data/benchmark_runs/reports/compare_julia-1_vs_typesafe-ai_<timestamp>.png
 ```
 
@@ -202,25 +204,25 @@ Removes **only** experiment artifacts under `data/benchmark_runs/` (not datasets
 
 ```bash
 # Preview
-uv run python scripts/clean_experiment_runs.py --dry-run --all
-uv run python scripts/clean_experiment_runs.py --dry-run --strategy julia-1
-uv run python scripts/clean_experiment_runs.py --dry-run --strategy julia-1 \
+uv run python scripts/catalog/clean_experiment_runs.py --dry-run --all
+uv run python scripts/catalog/clean_experiment_runs.py --dry-run --strategy julia-1
+uv run python scripts/catalog/clean_experiment_runs.py --dry-run --strategy julia-1 \
   --run-id amazon_polarity_zero_shot_n200_seed42
 
 # Delete
-uv run python scripts/clean_experiment_runs.py --yes --strategy julia-1
-uv run python scripts/clean_experiment_runs.py --yes --all
-uv run python scripts/clean_experiment_runs.py --yes --strategy julia-1 \
+uv run python scripts/catalog/clean_experiment_runs.py --yes --strategy julia-1
+uv run python scripts/catalog/clean_experiment_runs.py --yes --all
+uv run python scripts/catalog/clean_experiment_runs.py --yes --strategy julia-1 \
   --run-id amazon_polarity_zero_shot_n5000_seed42
 ```
 
 Typical reset + re-benchmark:
 
 ```bash
-uv run python scripts/clean_experiment_runs.py --yes --strategy julia-1
-uv run python scripts/evaluate_julia.py --samples 200 --seed 42
-uv run python scripts/evaluate_julia.py --samples 5000 --seed 42
-uv run python scripts/list_experiment_runs.py --refresh-all
+uv run python scripts/catalog/clean_experiment_runs.py --yes --strategy julia-1
+uv run python scripts/eval/evaluate_julia.py --samples 200 --seed 42
+uv run python scripts/eval/evaluate_julia.py --samples 5000 --seed 42
+uv run python scripts/catalog/list_experiment_runs.py --refresh-all
 ```
 
 ---
@@ -263,8 +265,8 @@ Uses the [official Python SDK](https://docs.typesafe.ai/introduction/quickstart#
 Each API call is one row (naive UDF baseline). Results land under `data/benchmark_runs/typesafe-ai/runs/<run_id>/`.
 
 ```bash
-uv run python scripts/evaluate_typesafe.py --samples 200 --seed 42
-uv run python scripts/evaluate_typesafe.py --samples 5000 --seed 42
+uv run python scripts/eval/evaluate_typesafe.py --samples 200 --seed 42
+uv run python scripts/eval/evaluate_typesafe.py --samples 5000 --seed 42
 ```
 
 `metrics.json` includes `typesafe_usage` (token counts and request count) for cost comparisons with Julia-1.
@@ -285,8 +287,8 @@ Override rates in `.env`: `TYPESAFE_INPUT_USD_PER_MTOK`, `COMPUTE_USD_PER_HOUR` 
 Refresh the catalog so CSV and compare plots pick up cost (older runs without a `cost` block are **derived** from tokens + seconds on refresh):
 
 ```bash
-uv run python scripts/list_experiment_runs.py --refresh-all --export-csv default
-uv run python scripts/plot_strategy_compare.py
+uv run python scripts/catalog/list_experiment_runs.py --refresh-all --export-csv default
+uv run python scripts/catalog/plot_strategy_compare.py
 ```
 
 The compare chart is 2×2: accuracy, macro F1, **API cost**, **total cost** (grouped bars per strategy).
@@ -302,7 +304,7 @@ Local **System One** heads (`CLM_v0.1-8B`) via **`clm-serve`**, with **4096-d** 
 **Terminal A — encoder:**
 
 ```bash
-uv run --with transformers python scripts/clm_local_embed_server.py --port 8094
+uv run --with transformers python scripts/demos/clm_local_embed_server.py --port 8094
 ```
 
 **Terminal B — CLM API** (keep running during eval):
@@ -317,18 +319,18 @@ uv run --with contrastive-lm clm-serve --port 8700 \
 **Terminal C — benchmark** (same prompt/criteria as Julia and TypeSafe):
 
 ```bash
-uv run --with contrastive-lm python scripts/evaluate_clm.py --samples 5000 --seed 42
+uv run --with contrastive-lm python scripts/eval/evaluate_clm.py --samples 5000 --seed 42
 ```
 
 Artifacts: `data/benchmark_runs/contrastive-lm/runs/<run_id>/`. `run.json` records `clm_base_url`, `clm_emb_url`, and `clm_emb_model` when set. `metrics.json` includes **`clm_usage`** (billing units / requests). API cost is typically **0**; **`cost.compute_cost_usd`** still uses wall time × `COMPUTE_USD_PER_HOUR`.
 
-Smoke: `uv run --with contrastive-lm python scripts/clm_hello_world.py` (starts a short-lived `clm-serve` for the CLM step).
+Smoke: `uv run --with contrastive-lm python scripts/demos/clm_hello_world.py` (starts a short-lived `clm-serve` for the CLM step).
 
 Three-way compare (after matched runs exist):
 
 ```bash
-uv run python scripts/report_strategy_compare.py --strategies julia-1 typesafe-ai contrastive-lm
-uv run python scripts/plot_strategy_compare.py --strategies julia-1 typesafe-ai contrastive-lm
+uv run python scripts/catalog/report_strategy_compare.py --strategies julia-1 typesafe-ai contrastive-lm
+uv run python scripts/catalog/plot_strategy_compare.py --strategies julia-1 typesafe-ai contrastive-lm
 ```
 
 Writes `data/benchmark_runs/reports/compare_<strategies>_<run_id>.md` and `.png`.
@@ -354,7 +356,7 @@ Export: `paretoscan-train/data/exports/<dataset>/<embed_slug>/` or sync to `data
 
 ```bash
 export PROXY_LR_MODEL_DIR=../paretoscan-train/data/exports/amazon_polarity/sentence-transformers__all-MiniLM-L6-v2
-uv run python scripts/evaluate_proxy_lr.py --samples 5000 --seed 42
+uv run python scripts/eval/evaluate_proxy_lr.py --samples 5000 --seed 42
 ```
 
 Or `--model-dir <export path>`. Inference is **in-process** (load joblib + embed with sentence-transformers), not HTTP.
@@ -392,7 +394,7 @@ in ~2 output tokens (~**0.1–0.5 s/row** on warm **8B 4-bit** vs ~0.5 s on 27B)
 calls — use `--samples 200` for pilots or a smaller loaded model (8B) when chat works.
 
 ```bash
-uv run python scripts/evaluate_lm_studio.py --samples 5000 --seed 42
+uv run python scripts/eval/evaluate_lm_studio.py --samples 5000 --seed 42
 ```
 
 Artifacts: `data/benchmark_runs/lm-studio-qwen/runs/<run_id>/`.

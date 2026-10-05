@@ -1,13 +1,10 @@
-"""Evaluate Contrastive-LM (local clm-serve) on Amazon Polarity test labels.
+"""Evaluate TypeSafe Jev (Choice) on Amazon Polarity test labels.
 
-Prerequisites (Option 2 local stack):
-  Terminal A: uv run --with transformers python scripts/clm_local_embed_server.py --port 8094
-  Terminal B: export CLM_EMB_URL=http://127.0.0.1:8094/v1/embeddings CLM_EMB_MODEL=qwen3-8b
-              uv run --with contrastive-lm clm-serve --port 8700 --emb-url "$CLM_EMB_URL" \\
-                --emb-model qwen3-8b --no-ui
+Requires TYPESAFE_API_KEY in repo-root .env (see .env.example).
+Docs: https://docs.typesafe.ai/introduction/quickstart#code-it-the-python-sdk
 
-Run: uv run --with contrastive-lm python scripts/evaluate_clm.py --samples 200 --seed 42
-Saves under data/benchmark_runs/contrastive-lm/runs/<run_id>/.
+Run: uv run python scripts/eval/evaluate_typesafe.py --samples 200 --seed 42
+Saves under data/benchmark_runs/typesafe-ai/runs/<run_id>/.
 """
 
 import argparse
@@ -32,18 +29,10 @@ from paretoscan.benchmark_workloads import (
     workload_for_parquet,
     workload_for_slug,
 )
-from paretoscan.clm_filter import (
-    MODEL_ID,
-    REVISION,
-    reset_usage,
-    sem_filter,
-    server_healthy,
-    usage_totals,
-)
 from paretoscan.eval_runner import base_metrics_payload, run_labeled_eval_loop
 from paretoscan.experiment_runs import (
+    REPO_ROOT,
     finalize_run,
-    patch_run_manifest,
     prepare_run_directory,
     refresh_strategy_index,
     spec_from_eval_args,
@@ -51,11 +40,12 @@ from paretoscan.experiment_runs import (
 )
 from paretoscan.proxy_benchmark_datasets import load_repo_dotenv
 from paretoscan.strategy_registry import get_strategy
+from paretoscan.typesafe_filter import MODEL_ID, REVISION, reset_usage, sem_filter, usage_totals
 
-STRATEGY = "contrastive-lm"
+STRATEGY = "typesafe-ai"
 STRATEGY_DEF = get_strategy(STRATEGY)
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = REPO_ROOT / "data"
 DEFAULT_PROXY_PARQUET = DATA_DIR / "proxy_benchmark/amazon_polarity/data.parquet"
 INSTRUCTIONS = "Is the customer review good or bad?"
 CRITERIA = {"good": "Positive review", "bad": "Negative review"}
@@ -109,17 +99,6 @@ def _iter_evaluation_rows(
             yield row_id, label, title, review
 
 
-def _clm_stack_help() -> str:
-    return (
-        "CLM server is not healthy. Start the local stack:\n"
-        "  1) uv run --with transformers python scripts/clm_local_embed_server.py --port 8094\n"
-        "  2) CLM_EMB_URL=http://127.0.0.1:8094/v1/embeddings CLM_EMB_MODEL=qwen3-8b "
-        "uv run --with contrastive-lm clm-serve --port 8700 "
-        "--emb-url $CLM_EMB_URL --emb-model qwen3-8b --no-ui\n"
-        "Optional: CLM_BASE_URL (default http://127.0.0.1:8700). See experiments/RUNBOOK.md."
-    )
-
-
 def main() -> None:
     load_repo_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -147,8 +126,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.samples < 0:
         parser.error("--samples must be nonnegative")
-    if not server_healthy():
-        parser.error(_clm_stack_help())
+    if not os_api_key_present():
+        parser.error(
+            "TYPESAFE_API_KEY is not set. Add it to the repo-root .env file "
+            "(see .env.example) or export it in your shell."
+        )
 
     if args.db is not None:
         db_path = args.db.resolve()
@@ -161,8 +143,8 @@ def main() -> None:
         if not parquet_path.is_file():
             parser.error(
                 f"Parquet not found: {parquet_path}. "
-                "Run: uv run python scripts/download_proxy_benchmark_datasets.py "
-                "--only amazon_polarity"
+                "Run: uv run python scripts/data/download_proxy_benchmark_datasets.py "
+                "--only amazon_polarity,banking77"
             )
         workload = workload_for_parquet(parquet_path)
         row_count = parquet_row_count(parquet_path)
@@ -180,6 +162,10 @@ def main() -> None:
             ).fetchone()[0]
             metadata = connection.execute("SELECT * FROM dataset_metadata").fetchall()
         data_source = str(db_path)
+
+    unsupported = workload.strategy_supports(STRATEGY)
+    if unsupported:
+        parser.error(unsupported)
 
     if row_count == 0 or (args.samples and args.samples > row_count):
         parser.error(f"Requested {args.samples} samples; data contains {row_count} test rows")
@@ -217,14 +203,8 @@ def main() -> None:
         criteria=workload.criteria,
         input_format=workload.input_format,
         save_predictions=not args.no_predictions,
-        integration="clm_system_one",
-        engine="local_clm_serve",
-    )
-    patch_run_manifest(
-        output,
-        clm_base_url=os.environ.get("CLM_BASE_URL", "http://127.0.0.1:8700"),
-        clm_emb_url=os.environ.get("CLM_EMB_URL"),
-        clm_emb_model=os.environ.get("CLM_EMB_MODEL"),
+        integration="typesafe_sdk_system_one",
+        engine="typesafe_api",
     )
     if parquet_path is not None:
         truth, predictions, elapsed = run_labeled_eval_loop(
@@ -286,12 +266,6 @@ def main() -> None:
                     print(f"Evaluated {index}/{len(selected)} reviews", flush=True)
         elapsed = time.perf_counter() - started
     totals = usage_totals()
-    clm_usage = {
-        "billing_units": totals.billing_units,
-        "input_tokens": totals.input_tokens,
-        "output_tokens": totals.output_tokens,
-        "api_requests": totals.api_requests,
-    }
     metrics = base_metrics_payload(
         workload=workload,
         truth=truth,
@@ -304,11 +278,15 @@ def main() -> None:
             "model": MODEL_ID,
             "model_revision": REVISION,
             "resolved_model": totals.last_model,
-            "clm_usage": clm_usage,
+            "typesafe_usage": {
+                "input_tokens": totals.input_tokens,
+                "output_tokens": totals.output_tokens,
+                "api_requests": totals.api_requests,
+            },
             "cost": run_cost_block(
                 wall_seconds=elapsed,
                 sample_size=len(truth),
-                api_input_tokens=0,
+                api_input_tokens=totals.input_tokens,
             ),
         },
     )
@@ -324,7 +302,7 @@ def main() -> None:
         total_seconds_including_model_load=elapsed,
         reviews_per_second_including_model_load=len(truth) / elapsed if elapsed else 0,
         resolved_model=totals.last_model,
-        clm_usage=clm_usage,
+        typesafe_usage=metrics["typesafe_usage"],
         cost=metrics["cost"],
         model_taxonomy=taxonomy,
     )
@@ -341,11 +319,17 @@ def main() -> None:
         )
     )
     print(f"Accuracy: {metrics['accuracy']:.4f}")
-    print(f"CLM usage: {clm_usage}")
+    if workload.num_classes <= 10:
+        print(f"Confusion matrix (actual rows / predicted columns): {metrics['confusion_matrix']}")
+    print(f"API usage: {metrics['typesafe_usage']}")
     print(f"Cost (USD): {metrics['cost']}")
     print(f"Elapsed: {elapsed:.2f}s")
     print(f"Saved predictions and metrics: {output}")
     print(f"Run id: {run_id}  (index: {index_path})", flush=True)
+
+
+def os_api_key_present() -> bool:
+    return bool(os.environ.get("TYPESAFE_API_KEY", "").strip())
 
 
 if __name__ == "__main__":

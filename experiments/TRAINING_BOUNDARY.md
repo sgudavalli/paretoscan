@@ -42,7 +42,7 @@ classifier.joblib      # sklearn model
 Copy or symlink into `data/proxy_models/<dataset_slug>/<embed_slug>/`, or set an absolute path:
 
 ```bash
-uv run python scripts/evaluate_proxy_lr.py \
+uv run python scripts/eval/evaluate_proxy_lr.py \
   --model-dir /path/from/training-repo/export/amazon_polarity/all-MiniLM-L6-v2 \
   --samples 5000 --seed 42
 ```

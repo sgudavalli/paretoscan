@@ -1,6 +1,6 @@
 """Compare zero-shot and few-shot Julia; standalone request, no Kanban task.
 
-Run: uv run python scripts/compare_julia.py --samples 200 --seed 42
+Run: uv run python scripts/eval/compare_julia.py --samples 200 --seed 42
 Uses proxy-benchmark test parquet and Hugging Face train split for few-shot examples.
 Results under data/benchmark_runs/julia-1/runs/<run_id>/.
 """
@@ -20,6 +20,7 @@ from datasets import load_dataset
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
 from paretoscan.experiment_runs import (
+    REPO_ROOT,
     JuliaCompareRunSpec,
     finalize_run,
     prepare_run_directory,
@@ -30,7 +31,7 @@ from paretoscan.experiment_runs import (
 from paretoscan.julia_few_shot import sem_filter_few_shot
 from paretoscan.julia_filter import MODEL_ID, REVISION, sem_filter
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = REPO_ROOT / "data"
 DEFAULT_PROXY_PARQUET = DATA_DIR / "proxy_benchmark/amazon_polarity/data.parquet"
 STRATEGY = "julia-1"
 INSTRUCTIONS = "Is the customer review good or bad?"

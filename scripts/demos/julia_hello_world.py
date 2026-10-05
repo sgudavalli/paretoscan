@@ -1,7 +1,7 @@
 """Classify a greeting with Julia-1 on CPU (standalone request; no Kanban task).
 
-Run: uv run python scripts/julia_hello_world.py
-Optional input: uv run python scripts/julia_hello_world.py "Goodbye!"
+Run: uv run python scripts/demos/julia_hello_world.py
+Optional input: uv run python scripts/demos/julia_hello_world.py "Goodbye!"
 Requires Julia-1 weights in git-ignored data/Julia-1 (see julia_filter.model_dir error text).
 Source: https://huggingface.co/SupersonicLabs/Julia-1
 """
