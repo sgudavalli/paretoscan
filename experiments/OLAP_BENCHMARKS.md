@@ -31,9 +31,16 @@ Benchmark scripts should document **assumptions**, not implement setup:
 | Engine | Script pattern | Live benchmark in repo |
 |--------|----------------|-------------------------|
 | SQLite + Python UDF | `amazon_polarity_sqlite.py`, `julia_reviews_sql.py` | Yes (local lab) |
-| BigQuery | `scripts/olap/benchmark_bigquery.py` | Yes (`s0`, `pull-julia`; `uv sync --group olap`) |
-| Snowflake, Redshift, Databricks, ClickHouse | `scripts/olap/benchmark_warehouse.py <engine>` | Yes (`s0`, `--setup-check`) |
+| BigQuery | `scripts/olap/benchmark_bigquery.py` | Yes (`s0`, `s1`; `uv sync --group olap`) |
+| Snowflake, Redshift, Databricks | `scripts/olap/benchmark_warehouse.py <engine>` | Yes (`s0`, `s1`, `--setup-check`) |
+| ClickHouse Cloud | `benchmark_warehouse.py clickhouse` | **S0** + `--setup-check` only |
+| ClickHouse local (Mac Studio, …) | `benchmark_warehouse.py clickhouse_local` | **S0**, **S1** (`aiClassify`; see `.env` `CLICKHOUSE_LOCAL_*`) |
 | All engines smoke | `scripts/olap/run_all_olap_smoke.sh` | Gate + S0 on one dataset |
+
+## OLAP tests (S0, S1, …)
+
+Canonical definitions per dataset: **[OLAP_TEST_CATALOG.md](./OLAP_TEST_CATALOG.md)** and `src/paretoscan/olap_test_catalog.json`.  
+**S0** = read baseline. **S1** = same `row_id` sample + each engine’s native AI classify SQL. Example SQL: [`OLAP_SEMANTIC_SQL.md`](./OLAP_SEMANTIC_SQL.md).
 
 ## Design rules (when adding an engine)
 

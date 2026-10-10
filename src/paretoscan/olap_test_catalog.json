@@ -1,0 +1,70 @@
+{
+  "workload_spec_id": "paretoscan-olap-v1",
+  "tests": {
+    "s0": {
+      "title": "Read baseline",
+      "uses_semantic_predicate": false,
+      "description": "COUNT(*) plus SELECT of data columns on the same seeded row_id set (or full table when samples=0). No model."
+    },
+    "s1": {
+      "title": "Native semantic SQL (engine AI)",
+      "uses_semantic_predicate": true,
+      "description": "Same row_id sample as S0. One SQL statement using each engine's preferred in-warehouse classification function (not a custom sem_filter UDF)."
+    }
+  },
+  "dataset_defaults": {
+    "tests": ["s0"]
+  },
+  "datasets": {
+    "amazon_polarity": {
+      "tests": ["s0", "s1"],
+      "s1": {
+        "workload_slug": "amazon_polarity",
+        "question": "Is the customer review good or bad?",
+        "classes": ["good", "bad"],
+        "backends": {
+          "bigquery-ai-classify": {
+            "classifier": "bigquery_ai_classify",
+            "engines": ["bigquery"],
+            "in_sql": true,
+            "doc": "https://cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-classify",
+            "env_vars": {"endpoint": "BIGQUERY_S1_AI_ENDPOINT"}
+          },
+          "snowflake-ai-classify": {
+            "classifier": "snowflake_ai_classify",
+            "engines": ["snowflake"],
+            "in_sql": true,
+            "doc": "https://docs.snowflake.com/en/sql-reference/functions/ai_classify"
+          },
+          "databricks-ai-classify": {
+            "classifier": "databricks_ai_classify",
+            "engines": ["databricks"],
+            "in_sql": true,
+            "doc": "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_classify"
+          },
+          "redshift-comprehend-sentiment": {
+            "classifier": "redshift_comprehend_sentiment",
+            "engines": ["redshift"],
+            "in_sql": true,
+            "doc": "https://aws.amazon.com/blogs/machine-learning/translate-and-analyze-text-using-sql-functions-with-amazon-redshift-amazon-translate-and-amazon-comprehend/",
+            "env_vars": {"function": "REDSHIFT_S1_COMPREHEND_FUNC"}
+          },
+          "clickhouse-local-ai-classify": {
+            "classifier": "clickhouse_ai_classify",
+            "engines": ["clickhouse_local"],
+            "in_sql": true,
+            "doc": "https://clickhouse.com/docs/reference/functions/regular-functions/ai-functions#aiclassify",
+            "env_vars": {"credentials": "CLICKHOUSE_S1_AI_CREDENTIALS"}
+          }
+        },
+        "s1_engine_exclusions": {
+          "clickhouse": "ClickHouse Cloud: aiClassify not offered; use engine clickhouse_local for Mac/self-hosted."
+        }
+      }
+    },
+    "banking77": {
+      "tests": ["s0"],
+      "s1_unavailable_reason": "77 classes; define S1 when a native backend exists."
+    }
+  }
+}

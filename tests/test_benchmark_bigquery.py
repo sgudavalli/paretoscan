@@ -15,6 +15,10 @@ from paretoscan.proxy_benchmark_datasets import olap_warehouse_table_slugs
 
 
 def test_impersonate_service_account_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "paretoscan.benchmark_bigquery.load_repo_dotenv",
+        lambda: None,
+    )
     monkeypatch.delenv("GOOGLE_IMPERSONATE_SERVICE_ACCOUNT", raising=False)
     monkeypatch.delenv("BIGQUERY_IMPERSONATE_SERVICE_ACCOUNT", raising=False)
     assert impersonate_service_account_email() is None
@@ -51,7 +55,7 @@ def test_olap_warehouse_table_slugs_includes_spam_variants() -> None:
     assert "spam_email_test_1115" in slugs
 
 
-def test_pull_julia_table_slugs() -> None:
+def test_pull_julia_table_slugs_is_s1_catalog() -> None:
     assert "amazon_polarity" in pull_julia_table_slugs()
     assert "banking77" not in pull_julia_table_slugs()
 

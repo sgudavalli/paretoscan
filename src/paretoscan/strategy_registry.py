@@ -139,7 +139,16 @@ STRATEGY_REGISTRY: dict[str, StrategyDefinition] = {
         vendor="ClickHouse",
         default_model_id="n/a",
         default_model_revision="olap",
-        description="OLAP S0 benchmarks against existing ClickHouse tables (paretoscan-olap-v1).",
+        description="OLAP S0 benchmarks against ClickHouse Cloud tables (paretoscan-olap-v1).",
+    ),
+    "olap-clickhouse-local": StrategyDefinition(
+        key="olap-clickhouse-local",
+        model_family="decision_model",
+        product="ClickHouse (local)",
+        vendor="ClickHouse",
+        default_model_id="n/a",
+        default_model_revision="olap",
+        description="OLAP benchmarks against self-hosted ClickHouse (e.g. Mac Studio).",
     ),
 }
 

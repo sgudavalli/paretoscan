@@ -62,13 +62,13 @@ Infra operators who run Terraform: [`paretoscan-infra/AGENTS.md`](../paretoscan-
 
 | Script | Engines |
 |--------|---------|
-| `scripts/olap/benchmark_bigquery.py` | BigQuery — `s0`, `pull-julia` |
-| `scripts/olap/benchmark_warehouse.py <engine>` | `snowflake`, `redshift`, `databricks`, `clickhouse` — `s0` |
+| `scripts/olap/benchmark_bigquery.py` | BigQuery — `s0`, `s1` (semantic) |
+| `scripts/olap/benchmark_warehouse.py <engine>` | `snowflake`, `redshift`, `databricks` — `s0`, `s1`; `clickhouse` — **S0** (Cloud); `clickhouse_local` — **S0 + S1** (self-hosted) |
 | `scripts/olap/run_all_olap_smoke.sh` | All five |
 
 Artifacts: `data/benchmark_runs/olap-<engine>/runs/<run_id>/` (`run.json`, `metrics.json`). Workload id: **`paretoscan-olap-v1`**.
 
-OLAP design (PRs): [experiments/OLAP_BENCHMARKS.md](./experiments/OLAP_BENCHMARKS.md). Paper-scale runs: [experiments/OLAP_PAPER_RUNBOOK.md](./experiments/OLAP_PAPER_RUNBOOK.md).
+**S0 vs S1:** [experiments/OLAP_TEST_CATALOG.md](./experiments/OLAP_TEST_CATALOG.md). OLAP design (PRs): [experiments/OLAP_BENCHMARKS.md](./experiments/OLAP_BENCHMARKS.md).
 
 | Engine | Common issue | Fix |
 |--------|----------------|-----|

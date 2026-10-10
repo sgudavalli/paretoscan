@@ -123,7 +123,7 @@ uv run python scripts/eval/evaluate_julia.py --parquet data/proxy_benchmark/amaz
 uv run --group olap python scripts/olap/benchmark_bigquery.py --dataset amazon_polarity --strategy s0 --samples 500 --seed 42
 
 # BQ fetch + Julia (amazon_polarity only; banking77 has >20 classes for Julia)
-uv run --group olap python scripts/olap/benchmark_bigquery.py --dataset amazon_polarity --strategy pull-julia --samples 500 --seed 42
+uv run --group olap python scripts/olap/benchmark_bigquery.py --dataset amazon_polarity --strategy s1 --samples 500 --seed 42
 
 # banking77: S0 only until LLM / vendor SQL strategy exists
 uv run --group olap python scripts/olap/benchmark_bigquery.py --dataset banking77 --strategy s0 --samples 500 --seed 42

@@ -1,4 +1,4 @@
-"""SQL warehouse connectors for OLAP benchmarks (Snowflake, Redshift, Databricks, ClickHouse)."""
+"""SQL warehouse connectors for OLAP benchmarks (Snowflake, Redshift, Databricks, ClickHouse, …)."""
 
 from __future__ import annotations
 
@@ -31,7 +31,9 @@ def _env(name: str, *, required: bool = True, default: str = "") -> str:
     load_repo_dotenv()
     value = os.environ.get(name, default).strip()
     if required and not value:
-        raise ValueError(f"Set {name} in .env (see .env.example and scripts/olap/AUTH_PROGRAMMATIC.md)")
+        raise ValueError(
+            f"Set {name} in .env (see .env.example and scripts/olap/AUTH_PROGRAMMATIC.md)"
+        )
     return value
 
 
@@ -56,6 +58,9 @@ def resolve_warehouse_target(engine: str, dataset_slug: str) -> WarehouseTarget:
     elif engine == "clickhouse":
         database = _env("CLICKHOUSE_DATABASE", default="proxy_benchmark")
         table_sql = f"{database}.{dataset_slug}"
+    elif engine == "clickhouse_local":
+        database = _env("CLICKHOUSE_LOCAL_DATABASE", default="proxy_benchmark")
+        table_sql = f"{database}.{dataset_slug}"
     else:
         raise ValueError(f"Unknown warehouse engine {engine!r}")
 
@@ -71,8 +76,8 @@ def connect_query_fn(engine: str) -> QueryFn:
         return _redshift_query_fn()
     if engine == "databricks":
         return _databricks_query_fn()
-    if engine == "clickhouse":
-        return _clickhouse_query_fn()
+    if engine in ("clickhouse", "clickhouse_local"):
+        return _clickhouse_query_fn(engine)
     raise ValueError(f"Unknown warehouse engine {engine!r}")
 
 
@@ -82,9 +87,7 @@ def _normalize_row_keys(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def _rows_from_cursor(columns: list[str], rows: list[tuple[Any, ...]]) -> list[dict[str, Any]]:
-    return [
-        _normalize_row_keys(dict(zip(columns, row, strict=True))) for row in rows
-    ]
+    return [_normalize_row_keys(dict(zip(columns, row, strict=True))) for row in rows]
 
 
 def _normalize_snowflake_account(account: str) -> str:
@@ -299,24 +302,36 @@ def _databricks_query_fn() -> QueryFn:
     return run
 
 
-def _clickhouse_query_fn() -> QueryFn:
+def _clickhouse_query_fn(engine: str) -> QueryFn:
     import clickhouse_connect
 
-    password = _env("CLICKHOUSE_PASSWORD")
+    if engine == "clickhouse_local":
+        host = _env("CLICKHOUSE_LOCAL_HOST")
+        port = int(_env("CLICKHOUSE_LOCAL_PORT", default="8123", required=False) or "8123")
+        username = _env("CLICKHOUSE_LOCAL_USER", default="default", required=False) or "default"
+        password = _env("CLICKHOUSE_LOCAL_PASSWORD", required=False, default="")
+        secure_flag = (_env("CLICKHOUSE_LOCAL_SECURE", default="0", required=False) or "0").lower()
+        secure = secure_flag in ("1", "true", "yes")
+    else:
+        host = _env("CLICKHOUSE_HOST")
+        port = int(_env("CLICKHOUSE_PORT", default="8443", required=False) or "8443")
+        username = _env("CLICKHOUSE_USER", default="default", required=False) or "default"
+        password = _env("CLICKHOUSE_PASSWORD")
+        secure = True
+
     client = clickhouse_connect.get_client(
-        host=_env("CLICKHOUSE_HOST"),
-        port=int(_env("CLICKHOUSE_PORT", default="8443", required=False) or "8443"),
-        username=_env("CLICKHOUSE_USER", default="default"),
+        host=host,
+        port=port,
+        username=username,
         password=password,
-        secure=True,
+        secure=secure,
     )
 
     def run(sql: str) -> list[dict[str, Any]]:
         result = client.query(sql)
         names = list(result.column_names)
         return [
-            _normalize_row_keys(dict(zip(names, row, strict=True)))
-            for row in result.result_rows
+            _normalize_row_keys(dict(zip(names, row, strict=True))) for row in result.result_rows
         ]
 
     return run
@@ -379,6 +394,28 @@ def check_warehouse_table(
         )
     )
     return errors
+
+
+def fetch_warehouse_rows_by_row_id(
+    query: QueryFn,
+    target: WarehouseTarget,
+    columns: tuple[str, ...],
+    row_ids: list[int],
+) -> dict[int, dict[str, Any]]:
+    if not row_ids:
+        return {}
+    sql = select_by_row_ids_sql_literals(target.table_sql, columns, row_ids)
+    rows = query(sql)
+    found: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        rid = int(row["row_id"])
+        found[rid] = {col: row[col] for col in columns}
+    missing = set(row_ids) - found.keys()
+    if missing:
+        raise RuntimeError(
+            f"{target.engine} missing row_id values (first 5): {sorted(missing)[:5]}"
+        )
+    return found
 
 
 def run_s0_benchmark(

@@ -16,7 +16,6 @@ from paretoscan.olap_reads import select_by_row_ids_sql
 from paretoscan.proxy_benchmark_datasets import (
     DATA_ROOT,
     load_repo_dotenv,
-    olap_warehouse_table_slugs,
     parquet_path_for_olap_slug,
 )
 
@@ -127,15 +126,10 @@ def try_workload_for_table_slug(dataset_slug: str) -> BenchmarkWorkload | None:
 
 
 def pull_julia_table_slugs() -> tuple[str, ...]:
-    """Slugs with a registered workload and Julia-compatible class count."""
-    supported: list[str] = []
-    for slug in olap_warehouse_table_slugs():
-        workload = try_workload_for_table_slug(slug)
-        if workload is None:
-            continue
-        if workload.strategy_supports("julia-1") is None:
-            supported.append(slug)
-    return tuple(supported)
+    """Slugs with catalog S1 (native semantic SQL)."""
+    from paretoscan.olap_test_catalog import s1_dataset_slugs
+
+    return s1_dataset_slugs()
 
 
 def check_bigquery_table(

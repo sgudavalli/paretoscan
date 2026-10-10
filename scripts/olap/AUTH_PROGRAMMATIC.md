@@ -33,12 +33,20 @@ REDSHIFT_SCHEMA=proxy_benchmark
 REDSHIFT_USER=admin
 REDSHIFT_PASSWORD=
 
-# ClickHouse Cloud
+# ClickHouse Cloud (benchmark: clickhouse — S0 only)
 CLICKHOUSE_HOST=lcla78hl1f.us-west-2.aws.clickhouse.cloud
 CLICKHOUSE_PORT=8443
 CLICKHOUSE_DATABASE=proxy_benchmark
 CLICKHOUSE_USER=default
 CLICKHOUSE_PASSWORD=
+
+# ClickHouse on Mac Studio / self-hosted (benchmark: clickhouse_local — S0 + S1)
+# CLICKHOUSE_LOCAL_HOST=127.0.0.1
+# CLICKHOUSE_LOCAL_PORT=8123
+# CLICKHOUSE_LOCAL_SECURE=0
+# CLICKHOUSE_LOCAL_DATABASE=proxy_benchmark
+# CLICKHOUSE_LOCAL_USER=default
+# CLICKHOUSE_LOCAL_PASSWORD=
 ```
 
 `load_repo_dotenv()` does **not** override variables already set in your shell (e.g. `REDSHIFT_IAM_AUTH=true`).
